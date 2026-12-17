@@ -10,13 +10,21 @@ Cara merilis versi baru:
 3. Upload ulang folder website ke Vercel. Semua pengguna versi lama akan mendapat pemberitahuan.
 """
 
-VERSION = "1.1"
+VERSION = "1.1.1"
 
 UPDATE_INFO_URL = "https://rbxdeck.vercel.app/download/info.json"
 DOWNLOAD_PAGE_URL = "https://rbxdeck.vercel.app/#download"
 
 # Terbaru di atas. Tulis dengan bahasa pengguna, bukan bahasa programmer.
 CHANGELOG = [
+    {
+        "version": "1.1.1",
+        "date": "2026-12-18",
+        "notes": [
+            "Perbaikan: layar laptop yang sudah mati tidak lagi tiba-tiba menyala terus saat Jaga AFK. "
+            "Anti-Kick tetap jalan, layar hanya menyala sekejap lalu dimatikan lagi.",
+        ],
+    },
     {
         "version": "1.1",
         "date": "2026-12-18",

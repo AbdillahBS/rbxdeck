@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import threading
 import time
+import uuid
 from typing import Callable, Deque, Dict, Optional
 
 import psutil
@@ -70,6 +71,76 @@ KEYEVENTF_KEYUP = 0x0002
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
 
+HWND_BROADCAST = 0xFFFF
+WM_SYSCOMMAND = 0x0112
+SC_MONITORPOWER = 0xF170
+MONITOR_OFF = 2
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort),
+                ("Data4", ctypes.c_ubyte * 8)]
+
+    @classmethod
+    def parse(cls, text: str) -> "_GUID":
+        g = cls()
+        ctypes.memmove(ctypes.byref(g), uuid.UUID(text).bytes_le, 16)
+        return g
+
+
+class _POWERBROADCAST_SETTING(ctypes.Structure):
+    _fields_ = [("PowerSetting", _GUID), ("DataLength", wintypes.DWORD), ("Data", ctypes.c_ubyte * 4)]
+
+
+_POWER_CALLBACK = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p)
+
+
+class _DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS(ctypes.Structure):
+    _fields_ = [("Callback", _POWER_CALLBACK), ("Context", ctypes.c_void_p)]
+
+
+class LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+class DisplayWatch:
+    """Status layar dari Windows (GUID_CONSOLE_DISPLAY_STATE): 0 mati, 1 nyala, 2 redup, None belum tahu.
+
+    Anti-Kick memakai SendInput, dan Windows menganggapnya seperti orang menyentuh laptop sehingga
+    layar yang sudah mati ikut menyala. Dengan tahu status layar sebelum Anti-Kick, layar bisa
+    dimatikan lagi sesudahnya.
+    """
+    GUID_CONSOLE_DISPLAY_STATE = "6fe69556-704a-47a0-8f24-c28d936fda47"
+    PBT_POWERSETTINGCHANGE = 0x8013
+    DEVICE_NOTIFY_CALLBACK = 2
+
+    def __init__(self):
+        self.state: Optional[int] = None
+        self._handle = ctypes.c_void_p()
+        self._cb = _POWER_CALLBACK(self._on_change)   # simpan referensi supaya tidak dibuang GC
+        self._params = _DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS(self._cb, None)
+        self._guid = _GUID.parse(self.GUID_CONSOLE_DISPLAY_STATE)
+        try:
+            rc = ctypes.WinDLL("powrprof").PowerSettingRegisterNotification(
+                ctypes.byref(self._guid), self.DEVICE_NOTIFY_CALLBACK,
+                ctypes.byref(self._params), ctypes.byref(self._handle))
+            self.ok = rc == 0
+        except Exception:
+            self.ok = False
+
+    def _on_change(self, _ctx, typ, setting):
+        try:
+            if typ == self.PBT_POWERSETTINGCHANGE and setting:
+                data = ctypes.cast(setting, ctypes.POINTER(_POWERBROADCAST_SETTING)).contents
+                if data.DataLength >= 1:
+                    self.state = int(data.Data[0])
+        except Exception:
+            pass
+        return 0
+
+    def is_off(self) -> bool:
+        return self.ok and self.state == 0
+
 
 class AfkWatchdog:
     """Penjaga AFK 24 Jam: Auto-Rejoin, Fallback Server Penuh, Anti-Kick & Restart Bergilir."""
@@ -112,6 +183,8 @@ class AfkWatchdog:
 
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
         self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._display = DisplayWatch()
+        self._screen_off_logged = False
 
         # Pengaturan Anti-Kick
         self.anti_kick_enabled = False
@@ -213,10 +286,35 @@ class AfkWatchdog:
             self._user32.SendInput(1, ctypes.byref(up), ctypes.sizeof(INPUT))
             time.sleep(0.04)
 
+    def _last_input_tick(self) -> Optional[int]:
+        info = LASTINPUTINFO(cbSize=ctypes.sizeof(LASTINPUTINFO))
+        try:
+            if self._user32.GetLastInputInfo(ctypes.byref(info)):
+                return int(info.dwTime)
+        except Exception:
+            pass
+        return None
+
+    def _turn_screen_off_again(self, after_tick: Optional[int]):
+        """Matikan layar lagi, kecuali ada sentuhan mouse/keyboard sungguhan setelah Anti-Kick."""
+        def run():
+            time.sleep(0.4)
+            now_tick = self._last_input_tick()
+            if after_tick is not None and now_tick is not None and now_tick != after_tick:
+                return  # orangnya baru saja kembali memakai laptop: biarkan layar menyala
+            try:
+                self._user32.PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, MONITOR_OFF)
+            except Exception:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+
     def perform_anti_kick_now(self) -> int:
         windows = self.win_mgr.get_roblox_windows()
         if not windows:
             return 0
+        # Layar sudah mati (Windows mematikannya karena laptop didiamkan)? Catat dulu,
+        # karena input Anti-Kick di bawah akan ikut menyalakannya.
+        screen_was_off = self._display.is_off()
 
         input_lock = getattr(self.win_mgr, "input_lock", None)
         if input_lock:
@@ -257,9 +355,15 @@ class AfkWatchdog:
                     pass
             if prev_fg and win32gui.IsWindow(prev_fg):
                 self.win_mgr._force_foreground(prev_fg)
+            if screen_was_off:
+                self._turn_screen_off_again(self._last_input_tick())
         finally:
             if input_lock:
                 input_lock.release()
+
+        if screen_was_off and not self._screen_off_logged:
+            self._screen_off_logged = True
+            self._log("Layar sedang mati: setelah Anti-Kick layar dimatikan lagi.")
 
         if skipped_min:
             self._log(f"Anti-Kick melewati {skipped_min} jendela yang di-minimize (pakai 'Kecil AFK', jangan minimize).")
