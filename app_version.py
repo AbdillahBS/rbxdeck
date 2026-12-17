@@ -1,0 +1,54 @@
+"""Versi RbxDeck & catatan perubahan: satu-satunya sumber.
+
+Dipakai oleh:
+- web_main.py              menampilkan versi & membandingkan dengan versi di website (cek pembaruan)
+- tools/buat_zip_rilis.py  menulis website/download/info.json (dibaca aplikasi & halaman "Apa yang baru")
+
+Cara merilis versi baru:
+1. Naikkan VERSION dan tambahkan entri baru PALING ATAS di CHANGELOG.
+2. Jalankan "Buat RbxDeck.exe.bat".
+3. Upload ulang folder website ke Vercel. Semua pengguna versi lama akan mendapat pemberitahuan.
+"""
+
+VERSION = "1.1"
+
+UPDATE_INFO_URL = "https://rbxdeck.vercel.app/download/info.json"
+DOWNLOAD_PAGE_URL = "https://rbxdeck.vercel.app/#download"
+
+# Terbaru di atas. Tulis dengan bahasa pengguna, bukan bahasa programmer.
+CHANGELOG = [
+    {
+        "version": "1.1",
+        "date": "2026-12-18",
+        "notes": [
+            "Jaga AFK kini mengenali akun yang putus atau gagal masuk server (kode 279, 277, 769, dan lainnya), "
+            "termasuk yang tertahan di layar \"Disconnected\" atau \"Connection Failed\", lalu memasukkannya ulang otomatis.",
+            "Kalau server game mati, akun dimasukkan ke server lain yang masih muat, tidak lagi kembali ke server yang mati. "
+            "Akun yang putus bersamaan tetap diarahkan ke server yang sama.",
+            "Saat internet putus, masuk ulang menunggu sampai koneksi kembali, dan jedanya makin panjang kalau gagal berulang.",
+            "Pemberitahuan pembaruan: RbxDeck memberi tahu kalau ada versi baru beserta daftar perubahannya.",
+        ],
+    },
+    {
+        "version": "1.0",
+        "date": "2026-12-17",
+        "notes": [
+            "Rilis pertama: banyak akun sekaligus, Tim Farm, Mode Hemat, Jaga AFK, auto klik, gerak barengan dan macro.",
+        ],
+    },
+]
+
+
+def parse_version(text: str) -> tuple:
+    """'1.10' -> (1, 10). Bagian yang bukan angka dianggap 0, jadi tidak pernah error."""
+    parts = []
+    for piece in str(text or "").strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts) or (0,)
+
+
+def is_newer(remote: str, local: str = VERSION) -> bool:
+    return parse_version(remote) > parse_version(local)

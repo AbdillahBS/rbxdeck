@@ -1,0 +1,34 @@
+# DATA RAHASIA: cookie & daftar akun Roblox - JANGAN PERNAH di-commit
+accounts.json
+accounts*.json
+*.ROBLOSECURITY*
+cookies*.txt
+.env
+
+# Cadangan lokal (berisi salinan accounts.json)
+backup*/
+
+# Data pemakaian pribadi
+*.log
+macros/
+rbxdeck_hemat.json
+.rbxdeck_bisu
+
+# File otomatis
+__pycache__/
+*.pyc
+*.tmp
+.venv/
+venv/
+.vscode/
+.idea/
+
+# Hasil build & arsip lokal
+build/
+dist/
+
+_rbxdeck_data_backup/
+
+# Website download & alat rilis disimpan lokal saja, tidak masuk repo
+website/
+tools/

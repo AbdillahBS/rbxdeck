@@ -1,0 +1,223 @@
+# RbxDeck — Multi-Roblox Controller & AFK Suite
+
+Aplikasi desktop Windows untuk menjalankan **beberapa akun Roblox sekaligus** di satu PC,
+mengatur semua jendelanya, menghemat beban laptop, dan menjaganya tetap di dalam game saat AFK.
+
+**Download:** https://rbxdeck.vercel.app · Windows 10/11
+
+![Beranda](docs/beranda.png)
+
+> [!WARNING]
+> Proyek ini **tidak berafiliasi dengan Roblox Corporation**. Menjalankan banyak akun sekaligus,
+> auto klik, macro, dan anti-kick bisa dianggap melanggar Ketentuan Layanan Roblox atau aturan
+> game tertentu, dan akun bisa terkena sanksi. Gunakan dengan risiko sendiri.
+
+## Daftar isi
+
+- [Fitur](#fitur)
+- [Download dan pasang (pengguna)](#download-dan-pasang-pengguna)
+- [Cara pakai singkat](#cara-pakai-singkat)
+- [Jaga AFK](#jaga-afk)
+- [Tombol pintas, auto klik dan macro](#tombol-pintas)
+- [Pembaruan aplikasi](#pembaruan-aplikasi)
+- [Menjalankan dari kode sumber](#menjalankan-dari-kode-sumber)
+- [Membuat exe](#membuat-exe)
+- [Struktur file](#struktur-file)
+- [Keamanan data](#keamanan-data)
+- [Keterbatasan](#keterbatasan)
+- [Kontak](#kontak)
+
+## Fitur
+
+- **Multi akun**: login lewat halaman resmi Roblox atau tempel cookie, buat Tim Akun, buka banyak akun
+  dengan 1 klik langsung ke game, private server, server pilihan, atau mengikuti teman.
+- **Layar Aktif**: ubah ukuran dan susun jendela (grid, kiri-kanan, atas-bawah), pratinjau seperti CCTV,
+  ganti judul jendela, Smart Peek.
+- **Mode Hemat**: batas FPS, grafik rendah, batas CPU per akun, bersihkan RAM, bisukan suara
+  (Akun Utama tetap bersuara), mode dingin.
+- **Jaga AFK**: anti-kick idle, masuk ulang otomatis saat terputus atau gagal masuk server, restart berkala.
+- **Otomasi**: auto klik, gerak barengan, sentil berkala (akun lain digilir tiap sekian detik),
+  rekam dan putar macro.
+- **Pemberitahuan pembaruan**: aplikasi memberi tahu kalau ada versi baru beserta daftar perubahannya.
+
+![Mode Hemat](docs/mode-hemat.png)
+
+## Download dan pasang (pengguna)
+
+1. Download `RbxDeck-Windows.zip` dari https://rbxdeck.vercel.app.
+2. Ekstrak ke folder mana saja (misalnya `D:\RbxDeck`), lalu buka `RbxDeck.exe`.
+3. Kalau muncul peringatan Windows SmartScreen, klik **More info → Run anyway**
+   (exe belum ditandatangani sertifikat berbayar).
+
+Kebutuhan: Windows 10 atau 11, Roblox Player sudah terpasang, dan Microsoft Edge WebView2 Runtime
+(biasanya sudah ada di Windows).
+
+Simpan **seluruh folder**, bukan exe-nya saja: akun, setelan, log dan macro disimpan di samping exe.
+
+## Cara pakai singkat
+
+1. Tambah akun lewat **+ Akun** (login resmi atau tempel cookie).
+2. Tempel link game atau private server di Beranda.
+3. Centang akun lalu klik **Mulai Tercentang**.
+4. Atur jendela di **Layar Aktif**, hemat beban di **Mode Hemat**, nyalakan **Jaga AFK**.
+
+Panduan lengkap bergambar ada di [docs/RbxDeck-Panduan.pdf](docs/RbxDeck-Panduan.pdf) dan di menu
+**Panduan 1-2-3** di dalam aplikasi.
+
+## Jaga AFK
+
+Saat Jaga AFK menyala, RbxDeck membaca log Roblox setiap akun (`%LOCALAPPDATA%\Roblox\logs`) dan bertindak sendiri:
+
+| Kejadian | Yang dilakukan RbxDeck |
+|---|---|
+| Diam terlalu lama (kick idle 20 menit) | Mengirim gerakan kecil berkala supaya tidak dikeluarkan |
+| Terputus dari server (layar "Disconnected", kode 277, 769, dan lainnya) | Menutup Roblox yang macet lalu memasukkan akun lagi |
+| Gagal masuk server (layar "Connection Failed", kode 279) atau macet saat masuk | Sama, dan server yang bermasalah dicatat |
+| Server game mati | Akun diarahkan ke server publik lain yang masih muat. Akun yang putus bersamaan dikirim ke server yang sama |
+| Internet putus | Menunggu sampai koneksi kembali tanpa menghabiskan jatah percobaan |
+| Gagal berulang | Jeda makin panjang: 35 → 70 → 140 → 280 detik (paling lama 5 menit) |
+| Akun dibuka di perangkat lain (kode 273) | Tidak dimasukkan ulang, supaya tidak saling tendang |
+| Jendela Roblox tertutup | Dibuka lagi ke game yang sama |
+
+Akun yang masuk lewat private server tetap dikembalikan ke private server yang sama. Semua kejadian tercatat
+di menu **Riwayat Log**.
+
+<a id="tombol-pintas"></a>
+## Tombol pintas, auto klik dan macro
+
+| Tombol | Fungsi |
+|---|---|
+| F6 | Auto klik |
+| F7 | Smart Peek (perbesar/kecilkan jendela di bawah kursor) |
+| F8 | Gerak barengan |
+| F9 | Rekam macro |
+| F10 | Putar macro |
+| F12 | Stop darurat |
+
+Selama jendela Roblox aktif, F6, F8, F9, F10 dan F12 dipegang RbxDeck dan tidak diteruskan ke game, jadi F9 tidak
+membuka Developer Console Roblox dan F10 tidak mengubah grafik. Tombol tambahan seperti Ctrl atau Shift sengaja tidak
+dipakai karena di banyak game itu tombol aksi (misalnya LCtrl = Lock, LShift = Dash). Console Roblox
+masih bisa dibuka lewat chat dengan `/console`. Menahan tombol F hanya memicu satu kali.
+
+Roblox hanya menerima klik dan tombol di jendela yang sedang aktif. Input yang dikirim ke jendela di belakang
+(PostMessage) diabaikan; cara lain butuh menyuntik kode ke Roblox dan berisiko kena ban. Jadi untuk akun lain
+RbxDeck **mampir sekilas**: jendelanya diaktifkan beberapa milidetik, aksinya dikirim, lalu kembali ke jendela kamu.
+
+- **Auto klik (F6)**: akun yang sedang kamu pakai diklik di posisi kursor tanpa memindahkan mouse. Akun lain
+  dikunjungi paling cepat tiap 1 detik, dan kunjungan ditunda selama kamu sedang menggerakkan mouse.
+- **Gerak barengan (F8)**: tombol dan klik di satu akun ditiru ke akun lain, jeda sekitar 0,3–1 detik per akun.
+  Menahan tombol jalan (WASD) tidak ikut, karena Roblox melepas tombol yang ditahan saat jendelanya berpindah.
+- **Rekam macro (F9)**: selama merekam ada tulisan merah kecil di atas layar (tidak bisa diklik, tidak mengganggu
+  game). Saat berhenti, rekaman langsung tersimpan sebagai `Rekaman tanggal jam`, dan muncul notifikasi dengan
+  tombol **Hapus** dan **Ganti nama**.
+- **Putar macro (F10)** dengan pilihan untuk banyak akun:
+  - **Serentak**: tiap klik/skill dikirim ke semua akun berurutan cepat, cocok untuk klik dan skill.
+  - **Bergiliran**: macro diputar persis (termasuk jalan) di akun pertama sampai selesai, lalu akun berikutnya.
+  - **Otomatis**: memilih Bergiliran kalau macro berisi tombol yang ditahan lama, selain itu Serentak.
+
+## Pembaruan aplikasi
+
+RbxDeck memeriksa `https://rbxdeck.vercel.app/download/info.json` 8 detik setelah dibuka, lalu tiap 6 jam.
+Kalau ada versi lebih baru, muncul tulisan hijau **Update tersedia** di bawah logo, notifikasi, dan catatan
+perubahannya. Tidak ada data akun yang dikirim; yang diambil hanya file info versi.
+
+Cara update: download zip terbaru, tutup RbxDeck, lalu ekstrak ke folder yang sama dan timpa semua file.
+Akun, setelan dan macro tidak ikut tertimpa karena tidak ada di dalam zip.
+
+Daftar perubahan setiap versi ada di [app_version.py](app_version.py).
+
+## Menjalankan dari kode sumber
+
+Butuh Python 3.11 atau lebih baru.
+
+```bash
+git clone https://github.com/AbdillahBS/rbxdeck.git
+cd rbxdeck
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python web_main.py
+```
+
+Atau dobel klik `Jalankan RbxDeck.bat` (tanpa jendela terminal).
+Jalankan dari dalam folder proyek: `accounts.json` dan file data lain dibuat di folder tempat perintah dijalankan.
+
+## Membuat exe
+
+1. Pasang PyInstaller sekali: `python -m pip install pyinstaller`
+2. Tutup RbxDeck dan semua Roblox, lalu dobel klik `Buat RbxDeck.exe.bat`. Hasilnya `dist\RbxDeck\RbxDeck.exe`.
+3. Pindahkan **seluruh folder** `dist\RbxDeck`, bukan exe-nya saja.
+
+Build ulang aman: akun, setelan, log dan `macros\` yang sudah ada di samping exe lama diamankan dulu lalu
+dikembalikan, juga kalau build gagal. Kalau build terputus di tengah jalan, datanya ada di folder
+`_rbxdeck_data_backup` dan dipakai otomatis di build berikutnya.
+
+Di versi exe, penjaga kunci multi-akun (`RbxDeck.exe --mutex-keeper`) dan jendela Login Resmi Roblox
+(`RbxDeck.exe --web-login`) dijalankan oleh exe yang sama. Setelah RbxDeck ditutup, proses kecil `RbxDeck.exe`
+tetap jalan selama masih ada Roblox. Itu memang penjaganya, jangan dimatikan.
+
+## Struktur file
+
+```
+rbxdeck/
+├─ web_main.py            aplikasi utama (jalankan ini)
+├─ app_version.py         nomor versi + catatan perubahan
+├─ webui/                 tampilan aplikasi (HTML, CSS, JavaScript) + layar pembuka
+│  └─ img/                logo (logo.svg, rbxdeck.ico untuk exe, tray & jendela)
+├─ *.py                   mesin aplikasi (lihat tabel di bawah)
+├─ docs/                  screenshot & panduan PDF
+├─ Jalankan RbxDeck.bat   buka aplikasi tanpa jendela terminal
+└─ Buat RbxDeck.exe.bat   buat exe
+```
+
+| File | Fungsi |
+|---|---|
+| `web_main.py` | File utama: jendela aplikasi (HTML lewat pywebview), semua tombolnya, pemeriksa update |
+| `app_version.py` | Nomor versi, daftar perubahan, alamat info update |
+| `webui/` | Tampilan halaman (HTML, CSS, JavaScript), termasuk layar pembuka |
+| `core_launcher.py` | Penyimpanan akun, enkripsi cookie, multi instance, peluncuran game |
+| `mutex_keeper.py` | Penjaga kunci multi-akun: proses kecil yang tetap hidup setelah RbxDeck ditutup supaya jendela Roblox tidak saling menutup. Berhenti sendiri setelah semua Roblox ditutup |
+| `window_manager.py` | Judul, ukuran, susunan jendela, Smart Peek |
+| `input_automation.py` | Auto klik, gerak barengan, macro |
+| `overlay_notice.py` | Tulisan kecil di atas layar saat merekam / memutar macro (tidak mencuri fokus game) |
+| `afk_watchdog.py` | Jaga AFK: anti-kick, deteksi putus dari log Roblox, masuk ulang, pindah server, restart berkala |
+| `optimizer.py` | Mode Hemat: FPS, CPU, RAM, pendingin, VGA |
+| `audio_sessions.py` | Bisukan Roblox lewat Volume Mixer Windows |
+| `web_login.py` | Jendela login resmi Roblox |
+
+Data pribadi yang dibuat saat aplikasi dipakai (`accounts.json`, `macros/`, `rbxdeck_hemat.json`,
+`romanager.log`) tidak ada di repo ini dan sudah masuk `.gitignore`.
+
+## Keamanan data
+
+- Cookie disimpan di `accounts.json`, dienkripsi dengan Windows DPAPI: hanya bisa dibuka oleh akun
+  Windows yang sama. **Jangan pernah membagikan atau meng-commit file ini.**
+- Cookie `.ROBLOSECURITY` setara dengan password. Kalau bocor, segera keluar dari semua sesi akun tersebut.
+- RbxDeck hanya berhubungan dengan server Roblox dan file info versi di rbxdeck.vercel.app.
+  Tidak ada data akun yang dikirim ke tempat lain.
+- Admin RbxDeck tidak pernah meminta cookie atau password. Jangan berikan ke siapa pun.
+
+### Yang diubah aplikasi di PC kamu
+
+- Setelan Roblox (`GlobalBasicSettings_13.xml` dan `ClientAppSettings.json`) untuk Mode Hemat.
+- Power plan Windows (maksimum prosesor) saat Mode Dingin, dikembalikan saat aplikasi ditutup.
+- Pilihan kartu grafis Roblox di registry.
+- Pagefile Windows, hanya jika tombol perluas ditekan (perlu izin admin dan restart).
+
+## Keterbatasan
+
+- Batas FPS di bawah 60 belum dipastikan diterima semua versi Roblox.
+- Windows hanya mengirim keyboard ke satu jendela aktif, jadi menahan tombol (misalnya WASD)
+  untuk banyak akun sekaligus tidak bisa. Pakai macro mode Bergiliran untuk gerakan jalan.
+- Batas CPU 35% dibagi rata ke akun Irit, tapi tiap akun tetap dapat minimal sekitar 2,5 core (paling
+  sedikit 15%). Jatah lebih kecil (sekitar 10% ke bawah) terbukti membuat Roblox berhenti merender
+  (layar putih, "Not Responding") sampai crash. Karena itu, dengan banyak akun Irit total pemakaian CPU
+  bisa lebih dari 35%.
+- Pindah ke server lain saat server mati memakai daftar server publik Roblox, yang dibatasi sekitar
+  3 permintaan per menit. Kalau sedang dibatasi, akun dimasukkan ke server publik biasa.
+- Kalau Roblox meminta verifikasi keamanan, selesaikan sendiri; aplikasi hanya memberi tahu.
+
+## Kontak
+
+Bug, saran atau pertanyaan: DM Instagram [@abdillah_b.s](https://www.instagram.com/abdillah_b.s/)
+atau buka [Issue](../../issues) di repo ini.

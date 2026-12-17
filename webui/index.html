@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RbxDeck</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- ================= LAYAR PEMBUKA (animasi saat aplikasi dibuka) ================= -->
+<div id="boot" class="boot" aria-hidden="true">
+  <div class="boot-particles" id="bootParticles"></div>
+  <div class="boot-center">
+    <div class="boot-logo">
+      <div class="bl-aura"></div>
+      <i class="bl-card bl-1"></i>
+      <i class="bl-card bl-2"></i>
+      <div class="bl-card bl-3">
+        <svg class="bl-play" viewBox="0 0 280 212" aria-hidden="true"><path d="M112 60 L112 152 L194 106 Z" fill="#052e16" stroke="#052e16" stroke-width="22" stroke-linejoin="round"/></svg>
+        <span class="bl-shine"></span>
+      </div>
+    </div>
+    <div class="boot-word" id="bootWord">RbxDeck</div>
+    <div class="boot-sub">MULTI · AFK SUITE</div>
+  </div>
+  <div class="boot-foot">
+    <div class="boot-bar"><i id="bootBar"></i></div>
+    <div class="boot-status" id="bootStatus">Menyalakan mesin…</div>
+  </div>
+</div>
+<div class="app">
+
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-mark" src="img/logo.svg" alt="" width="38" height="38">
+      <div>
+        <div class="brand-name">RbxDeck</div>
+        <div class="brand-sub">MULTI · AFK SUITE</div>
+        <button class="brand-update hidden" id="updateCard" data-act="update" title="Lihat isi pembaruan">
+          <i class="ic">&#xE896;</i><span id="updateVer">Update tersedia</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="side-label">M E N U</div>
+    <nav class="nav" id="nav">
+      <div class="nav-ind" id="navInd"></div>
+      <button class="nav-btn" data-page="beranda"><i class="ic">&#xE80F;</i><span>Beranda</span><b class="badge" id="badge-beranda">0</b></button>
+      <button class="nav-btn" data-page="layar"><i class="ic">&#xE7F4;</i><span>Layar Aktif</span><b class="badge" id="badge-layar">0</b></button>
+      <button class="nav-btn" data-page="hemat"><i class="ic">&#xEC4A;</i><span>Mode Hemat</span><b class="badge" id="badge-hemat">-</b></button>
+      <button class="nav-btn" data-page="afk"><i class="ic">&#xEA18;</i><span>Jaga AFK</span><b class="badge" id="badge-afk">MATI</b></button>
+      <button class="nav-btn" data-page="favorit"><i class="ic">&#xE734;</i><span>Favorit</span><b class="badge" id="badge-favorit">0</b></button>
+      <button class="nav-btn" data-page="log"><i class="ic">&#xE81C;</i><span>Riwayat Log</span><b class="badge" id="badge-log">0</b></button>
+      <button class="nav-btn" data-page="panduan"><i class="ic">&#xE82D;</i><span>Panduan 1-2-3</span><b class="badge">F6–F12</b></button>
+    </nav>
+
+    <div class="side-bottom">
+      <div class="stat-card">
+        <div class="stat-head"><span class="side-label tight">S I S T E M</span><span class="live">● LIVE</span></div>
+        <div class="stat-row"><span>Sedang jalan</span><b id="sideRunning">0</b></div>
+        <div class="stat-row"><span>RAM Roblox</span><b id="sideRamRbx">0 MB</b></div>
+        <div class="stat-row"><span>RAM laptop</span><b id="sideRamPc">0%</b></div>
+        <canvas id="spark" height="30"></canvas>
+        <button class="btn ghost full" data-act="trim"><i class="ic accent">&#xE945;</i>Bersihkan RAM</button>
+      </div>
+      <button class="btn side-btn" data-act="tray"><i class="ic">&#xE921;</i>Tutup ke Pojok</button>
+      <button class="btn side-btn quit" data-act="quit"><i class="ic">&#xE7E8;</i>Keluar<span class="app-ver" id="appVer"></span></button>
+    </div>
+  </aside>
+
+  <!-- ================= KANAN ================= -->
+  <section class="main">
+    <header class="topbar">
+      <label class="search">
+        <i class="ic">&#xE721;</i>
+        <input id="topSearch" placeholder="Link game / cari akun..." title="Tempel link game atau cari akun" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="pills">
+        <button class="pill" id="pillMirror" data-act="mirror"><i class="ic">&#xE716;</i><span>Gerak Off</span></button>
+        <button class="pill" id="pillClick" data-act="clicker"><i class="ic">&#xE962;</i><span>Auto Klik Off</span></button>
+        <button class="pill" id="pillAfk" data-act="afk-pill"><i class="ic">&#xEA18;</i><span>AFK Off</span></button>
+        <button class="pill purple" data-act="sleep"><i class="ic">&#xE708;</i>Tidur</button>
+        <button class="pill icon-only" data-page-link="layar" title="Layar Aktif"><i class="ic">&#xE7F4;</i></button>
+        <button class="pill amber" data-act="trim" title="Bersihkan RAM Roblox"><i class="ic">&#xE964;</i><span id="pillRam">0 · 0 MB</span></button>
+        <button class="pill white" data-act="add-account"><i class="ic">&#xE710;</i>Akun</button>
+      </div>
+      <div class="sweep" id="sweep"></div>
+    </header>
+
+    <div class="banner hidden" id="mutexBanner">
+      <i class="ic">&#xE7BA;</i><span id="mutexText"></span>
+      <button class="btn amber" data-act="fix-mutex">Tutup &amp; Aktifkan</button>
+    </div>
+
+    <div class="pages">
+
+      <!-- ================= BERANDA ================= -->
+      <div class="page" data-page="beranda">
+        <div class="scroll" id="berandaScroll">
+
+          <div class="hero" id="hero">
+            <div class="hero-glow"></div>
+            <div class="hero-dots"></div>
+            <div class="hero-text">
+              <div class="eyebrow">RBXDECK · MULTI ROBLOX</div>
+              <h1 id="greeting">Halo, siap gas?</h1>
+              <p>Jalankan banyak akun sekaligus, pantau semuanya, dan biarkan AFK 24 jam dengan tenang.</p>
+            </div>
+            <div class="hero-stats">
+              <div class="hstat"><b id="statAkun">0</b><span>AKUN</span></div>
+              <div class="hstat"><b id="statJalan">0</b><span>JALAN</span></div>
+              <div class="hstat"><b id="statRam">0</b><span>RAM MB</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Mau Main Game Apa?</h2>
+              <div class="seg" id="modeBar">
+                <button data-mode="public" class="on">Main</button>
+                <button data-mode="job">Pilih Server</button>
+                <button data-mode="private">Private Server</button>
+                <button data-mode="menu">Menu Roblox</button>
+                <button data-mode="follow">Ikut Teman</button>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div class="row" id="linkRow">
+                <input class="input grow" id="gameLink" placeholder="Tempel link game Roblox atau link Private Server di sini..." spellcheck="false">
+                <button class="btn" id="btnCheck">Cek</button>
+                <button class="btn icon" data-act="quick-fav" title="Simpan ke Favorit"><i class="ic">&#xE734;</i></button>
+              </div>
+              <div class="chips" id="favChips"></div>
+
+              <div class="preview hidden" id="gamePreview">
+                <div class="gicon" id="gIcon"><i class="ic">&#xE7FC;</i></div>
+                <div class="gtext">
+                  <div class="gtitle" id="gTitle"></div>
+                  <div class="gsub" id="gSub"></div>
+                </div>
+                <span class="tag green" id="gPlaying"></span>
+                <span class="tag" id="gPlace"></span>
+              </div>
+
+              <div class="subbar" id="subBar"></div>
+
+              <div class="client-row">
+                <span class="client-path" id="clientPath">Client Roblox: Otomatis (Default Windows)</span>
+                <span class="tag" id="clientCount">0 terdeteksi</span>
+                <span class="spacer"></span>
+                <button class="btn sm" data-act="browse-exe">Pilih Client</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Tim Akun (Buka 1 Klik) <span class="tag amber">ULT · GRUP CEPAT</span></h2>
+              <button class="btn white" data-act="new-team">+ Buat Tim</button>
+            </div>
+            <div class="card-body teams" id="teams"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Akun Roblox Kamu</h2>
+              <div class="row tight">
+                <button class="btn text" id="btnAll">Pilih Semua</button>
+                <button class="btn text" id="btnNone">Batal Pilih</button>
+                <button class="btn" data-act="refresh-profiles">Segarkan</button>
+                <button class="btn" data-act="paste-cookie">Tempel Cookie</button>
+                <button class="btn white" data-act="add-account">+ Tambah Akun</button>
+              </div>
+            </div>
+            <div class="acc-grid" id="accGrid"></div>
+          </div>
+
+        </div>
+
+        <div class="launch-bar">
+          <span id="launchStatus">Siap meluncurkan akun.</span>
+          <span class="spacer"></span>
+          <label class="delay">Jeda (dtk): <input class="input xs" id="delay" value="5"></label>
+          <button class="btn green" data-act="launch-selected"><i class="ic">&#xE768;</i>Mulai Tercentang</button>
+        </div>
+      </div>
+
+      <!-- ================= LAYAR AKTIF ================= -->
+      <div class="page" data-page="layar">
+        <div class="scroll" id="layarScroll">
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Atur Ukuran Layar</h2>
+              <button class="btn" data-act="trim">Bersihkan RAM</button>
+              <button class="btn danger" data-act="close-all">Tutup Semua</button>
+            </div>
+            <div class="card-body">
+              <p class="muted small">Arahkan mouse ke layar Roblox lalu tekan F7 untuk bolak-balik cepat besar ↔ kecil.</p>
+              <div class="tiles six">
+                <button class="tile" data-layout="grid"><b>⊞</b>Rapi (Grid)</button>
+                <button class="tile" data-layout="mini"><b>☷</b>Mini</button>
+                <button class="tile" data-layout="kecil"><b>⊞</b>Kecil</button>
+                <button class="tile" data-layout="tiny"><b>▦</b>Super Kecil</button>
+                <button class="tile ult" data-act="sleep"><b>☾</b>Mode Tidur ULT</button>
+                <button class="tile" data-layout="normal"><b>▭</b>Normal (Bisa Klik)</button>
+              </div>
+              <div class="tiles four">
+                <button class="tile" data-layout="lr"><b>◫</b>Kiri-Kanan</button>
+                <button class="tile" data-layout="tb"><b>⊟</b>Atas-Bawah</button>
+                <button class="tile" data-layout="minimize"><b>—</b>Kecilkan</button>
+                <button class="tile" data-layout="restore"><b>□</b>Munculkan</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Akun Sedang Jalan <span class="tag" id="winCount">0</span></h2>
+              <button class="btn sm" id="btnWinRefresh"><i class="ic">&#xE72C;</i>Segarkan</button>
+            </div>
+            <div class="card-body win-list" id="winList"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head small">
+                <h3>Macro Recorder &amp; Auto Click</h3>
+                <div class="seg" id="clickerSeg">
+                  <button data-sub="macro" class="on">⏺ Rekam Macro</button>
+                  <button data-sub="quick">⚡ Auto Klik [F6]</button>
+                </div>
+              </div>
+              <div class="card-body" id="panelMacro">
+                <div class="optbar">
+                  <span class="lbl">Rekam:</span>
+                  <label class="cb"><input type="checkbox" data-inp="rec_kb" checked><i></i>Keyboard</label>
+                  <label class="cb"><input type="checkbox" data-inp="rec_click" checked><i></i>Klik &amp; Tahan Mouse</label>
+                  <label class="cb"><input type="checkbox" data-inp="rec_move"><i></i>Gerak Kursor</label>
+                </div>
+                <div class="row wrap">
+                  <select class="input sm" data-inp="loop"><option>Loop ∞</option><option>1x</option><option>3x</option><option>5x</option><option>10x</option><option>50x</option><option>100x</option></select>
+                  <select class="input sm" data-inp="speed"><option>0.5x</option><option selected>1.0x</option><option>1.5x</option><option>2.0x</option><option>3.0x</option></select>
+                  <select class="input sm" id="macroTarget"><option value="all">Semua Akun</option><option value="selected">Pilih Akun...</option><option value="active">Akun Aktif</option></select>
+                  <button class="btn sm" id="btnMacroPick">🎯 Akun</button>
+                  <select class="input sm" data-inp="multi_mode" id="macroMulti" title="Cara memutar di banyak akun"><option value="auto">Banyak akun: Otomatis</option><option value="serentak">Serentak (klik/skill)</option><option value="giliran">Bergiliran (persis, ada jalan)</option></select>
+                  <span class="spacer"></span>
+                  <button class="btn sm sq" id="btnMacroSave" title="Simpan / ganti nama rekaman">💾</button>
+                  <select class="input sm" id="macroPresets"></select>
+                  <button class="btn sm sq" id="btnMacroDel" title="Hapus macro yang dipilih">🗑</button>
+                </div>
+                <p class="muted small">Rekaman otomatis tersimpan saat kamu berhenti (F9). <b>Serentak</b>: tiap klik/skill dikirim kilat ke semua akun. <b>Bergiliran</b>: diputar persis satu akun demi satu (untuk macro jalan / tahan tombol).</p>
+                <div class="row">
+                  <button class="btn sm red" id="btnRec">⏺ Rekam [F9]</button>
+                  <button class="btn sm green" id="btnPlay">▶ Putar [F10]</button>
+                  <button class="btn sm" id="btnStopAll">⏹ Stop [F12]</button>
+                  <span class="muted small" id="macroStatus">Siap merekam.</span>
+                </div>
+              </div>
+              <div class="card-body hidden" id="panelQuick">
+                <div class="row">
+                  <select class="input sm" id="acAction" data-inp="clicker_action"></select>
+                  <input class="input sm num" id="acMs" data-inp="clicker_ms" value="1000"><span class="muted small">ms</span>
+                  <span class="spacer"></span>
+                  <button class="btn sm green" id="btnClicker">Toggle Auto Klik [F6]</button>
+                </div>
+                <p class="muted small">Akun yang sedang kamu buka diklik di posisi kursor, jadi kursor tetap bebas kamu gerakkan. Akun lain diklik bergantian secara kilat, paling cepat tiap 1 detik, dan menunggu sebentar saat kamu sedang memakai mouse.</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head small"><h3>Gerak Barengan (Synchronizer) [F8]</h3></div>
+              <div class="card-body">
+                <p class="muted small">F8: tiap klik/skill di akun yang kamu mainkan dikirim kilat ke akun lain (±0,3–1 detik per akun: jendelanya muncul sekejap lalu kembali ke jendelamu). Jalan (WASD) tidak ikut, karena Roblox melepas tombol yang ditahan begitu jendelanya berganti.</p>
+                <div class="row">
+                  <div class="optbar grow">
+                    <label class="cb"><input type="checkbox" data-inp="mirror_kb" checked><i></i>Keyboard (Skill/Spasi)</label>
+                    <label class="cb"><input type="checkbox" data-inp="mirror_ms" checked><i></i>Klik &amp; Tahan Mouse</label>
+                  </div>
+                  <button class="btn sm blue" id="btnMirror">Aktifkan [F8]</button>
+                </div>
+                <div class="divider"></div>
+                <p class="muted small">Sentil Berkala: akun selain ★ Akun Utama digilir, pencet 1 tombol, lalu kembali ke jendelamu.</p>
+                <div class="row">
+                  <select class="input sm" id="nudgeKey" data-inp="nudge_key"></select>
+                  <span class="muted small">tiap</span>
+                  <input class="input sm num" id="nudgeSec" data-inp="nudge_s" value="10">
+                  <span class="muted small">detik</span>
+                  <span class="spacer"></span>
+                  <button class="btn sm blue" id="btnNudge">Mulai Sentil</button>
+                </div>
+                <p class="muted small status" id="nudgeStatus">Sentil mati.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small">
+              <h3>Layar Pantau CCTV <span class="tag green">LIVE</span></h3>
+              <button class="btn sm" id="btnCctvRefresh"><i class="ic">&#xE72C;</i>Segarkan CCTV</button>
+            </div>
+            <div class="card-body"><div class="cctv-grid" id="cctvGrid"></div></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ================= MODE HEMAT ================= -->
+      <div class="page" data-page="hemat">
+        <div class="scroll" id="hematScroll">
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Kondisi Laptop</h2>
+              <button class="btn green" data-act="trim">Bersihkan RAM</button>
+              <button class="btn" id="btnCpuCap">Batas CPU 35%</button>
+            </div>
+            <div class="card-body">
+              <div class="metrics">
+                <div class="metric"><span>RAM LAPTOP</span><b id="hmRamPc">-</b><small id="hmRamPcSub">Memantau...</small><div class="bar"><i id="hmRamBar"></i></div></div>
+                <div class="metric"><span>RAM ROBLOX</span><b id="hmRamRbx">-</b><small id="hmRamRbxSub">-</small></div>
+                <div class="metric"><span>BATAS PROSESOR</span><b id="hmCpu">-</b><small id="hmCpuSub">-</small></div>
+                <div class="metric"><span>BATAS FPS ROBLOX</span><b id="hmFps">-</b><small>dibaca dari setelan Roblox</small></div>
+              </div>
+              <div class="pf-box">
+                <div class="grow">
+                  <div class="pf-title">Ruang Cadangan RAM (Anti-Penuh) <span class="tag" id="pfBadge">-</span></div>
+                  <div class="small muted" id="pfDrives">Memindai drive...</div>
+                  <div class="small" id="pfDesc"></div>
+                </div>
+                <button class="btn green" id="pfBtn">Perluas — 1 Klik</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Pilih Mode Hemat</h2></div>
+            <div class="card-body">
+              <p class="muted small">Cukup klik 1 kartu di bawah — semua pengaturan otomatis dijalankan.</p>
+              <div class="presets" id="presets"></div>
+              <div class="ult" id="ultBanner">
+                <div class="ult-head"><h3>5. Mode Ultimate</h3><span class="tag violet">ULTIMATE · PALING ADEM</span></div>
+                <p>10 FPS · Grafik Level 1 · Laptop Adem · Buka Gelombang Anti-Crash · Rem Anti-Crash · Bisukan Total</p>
+                <button class="btn violet full" id="btnUltimate">⚡ Aktifkan Mode Ultimate</button>
+              </div>
+              <div class="live-box">
+                <div class="live-title"><span class="dot"></span>Yang benar-benar berlaku sekarang <span class="small muted">· diperbarui tiap 3 detik</span></div>
+                <div class="live-chips" id="hmLive"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Pusat Penghemat Ultimate <span class="tag violet">ULT</span></h2>
+              <button class="btn violet" data-act="sleep">Tidurkan Layar</button>
+              <button class="btn" id="btnJunk">Hapus Sampah Game</button>
+            </div>
+            <div class="card-body">
+              <p class="muted small" id="hmHw">-</p>
+              <p class="small" id="hmJunk">-</p>
+              <div class="ult-rows">
+                <div class="urow"><div class="grow"><b>1. Bersihkan RAM Otomatis</b><span>Saat RAM laptop terpakai 80% ke atas, RAM akun Roblox dirapikan otomatis (Akun Utama tidak disentuh). Saat RAM masih lega, tidak ada yang diganggu.</span></div>
+                  <label class="sw"><input type="checkbox" id="swTrim"><i></i></label></div>
+                <div class="urow"><div class="grow"><b>2. Hapus Sampah Otomatis</b><span>Tiap 30 menit: log lama, cache sementara, crash dump &amp; folder versi Roblox lama dihapus. File yang sedang dipakai Roblox tidak disentuh.</span></div>
+                  <label class="sw"><input type="checkbox" id="swJunk"><i></i></label></div>
+                <div class="urow"><div class="grow"><b>3. Mode Dingin Laptop</b><span>Tahan panas laptop supaya suhu turun 15–30°C saat AFK.</span></div>
+                  <select class="input sm" id="coolPct"><option value="85">Max 85%</option><option value="80" selected>Max 80%</option><option value="70">Max 70%</option></select>
+                  <label class="sw"><input type="checkbox" id="swCool"><i></i></label></div>
+                <div class="urow"><div class="grow"><b>4. Sisakan Tenaga Buat Kerja &amp; Nonton</b><span>Sisakan 4 core depan agar laptop tetap mulus dipakai.</span></div>
+                  <label class="sw"><input type="checkbox" id="swCores"><i></i></label></div>
+                <div class="urow"><div class="grow"><b>5. Buka Akun Bergelombang (Anti-Crash)</b><span>Buka per gelombang, tunggu siap, lalu kecilkan &amp; trim RAM.</span></div>
+                  <select class="input sm" id="waveSize"><option value="2">2 / wave</option><option value="3">3 / wave</option><option value="4">4 / wave</option></select>
+                  <select class="input sm" id="wavePause"><option value="10">10s</option><option value="14" selected>14s</option><option value="20">20s</option></select>
+                  <select class="input sm" id="waveAction"><option>Kecilkan AFK</option><option>Susun Grid</option><option>Biarkan</option></select>
+                  <label class="sw"><input type="checkbox" id="swWave" checked><i></i></label></div>
+                <div class="urow"><div class="grow"><b>6. Pilih Kartu Grafis (Laptop 2 VGA)</b><span>Pindahkan Roblox ke VGA hemat daya (iGPU) agar dGPU tidak penuh. <em id="gpuNow"></em></span></div>
+                  <select class="input sm" id="gpuSel"><option value="auto">Otomatis</option><option value="igpu">Hemat Daya (iGPU)</option><option value="dgpu">Performa Tinggi (dGPU)</option></select>
+                  <button class="btn sm white" id="btnGpu">Pakai</button></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ================= JAGA AFK ================= -->
+      <div class="page" data-page="afk">
+        <div class="scroll" id="afkScroll">
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Jaga AFK 24 Jam</h2>
+              <button class="btn" id="btnTestKick">Tes Anti-Kick</button>
+              <button class="btn green" id="btnAfkAll">Simpan &amp; Nyalakan</button>
+            </div>
+            <div class="card-body">
+              <div class="afk-status" id="afkStatus">Membaca status...</div>
+              <div class="metrics">
+                <div class="metric"><span>MASUK LAGI OTOMATIS</span><b id="afRejoin">-</b><small id="afRejoinSub">-</small></div>
+                <div class="metric"><span>GANGGUAN TERPANTAU</span><b id="afDc">-</b><small id="afDcSub">Error 277 / 268 / DC</small></div>
+                <div class="metric"><span>ANTI-KICK DIAM</span><b id="afKick">-</b><small id="afKickSub">-</small></div>
+                <div class="metric"><span>JADWAL BERHENTI</span><b id="afSched">-</b><small id="afSchedSub">-</small></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small"><h3>1. Masuk Lagi Otomatis Kalau Terputus</h3></div>
+            <div class="card-body ult-rows">
+              <div class="urow"><div class="grow"><b>Otomatis masuk lagi kalau keluar / DC</b><span>Kenali semua gangguan koneksi Roblox.</span></div>
+                <label class="sw"><input type="checkbox" data-afk="auto_rejoin"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Pindah ke server baru kalau server mati / penuh</b><span>Otomatis cari server aktif lain tanpa perlu atur manual.</span></div>
+                <label class="sw"><input type="checkbox" data-afk="fallback"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Masuk lagi kalau di-kick game (Kode 267)</b><span>Sebaiknya matikan kalau takut kena peringatan dari game.</span></div>
+                <label class="sw"><input type="checkbox" data-afk="r267"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Coba lagi kalau gangguan klien (Kode 268)</b><span>Tunggu 90 detik dulu sebelum masuk ulang.</span></div>
+                <label class="sw"><input type="checkbox" data-afk="r268"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Jeda sebelum masuk lagi</b></div>
+                <select class="input sm" data-afk="delay"><option value="15">15s</option><option value="35">35s</option><option value="60">60s</option></select></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small"><h3>2. Cegah Keluar Karena Diam (Anti-Kick 20 Menit)</h3></div>
+            <div class="card-body ult-rows">
+              <div class="urow"><div class="grow"><b>Gerakkan karakter otomatis + PC Anti-Sleep</b></div>
+                <label class="sw"><input type="checkbox" data-afk="anti_kick"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Setiap berapa menit</b></div>
+                <select class="input sm" data-afk="ak_min"><option value="5">5 min</option><option value="8">8 min</option><option value="12">12 min</option><option value="15">15 min</option></select></div>
+              <div class="urow"><div class="grow"><b>Gerakan yang dipakai</b></div>
+                <select class="input sm" data-afk="ak_mode"><option value="right_click">Klik Kanan Aman (Disarankan)</option><option value="walk_ws">Jalan Maju-Mundur (W+S)</option></select></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small"><h3>3. Restart Berkala &amp; Berhenti Sesuai Jam</h3></div>
+            <div class="card-body ult-rows">
+              <div class="urow"><div class="grow"><b>Restart bergilir (biar tetap ringan)</b></div>
+                <select class="input sm" data-afk="rolling"><option value="0">MATI</option><option value="2">Tiap 2 Jam</option><option value="4">Tiap 4 Jam</option><option value="6">Tiap 6 Jam</option></select></div>
+              <div class="urow"><div class="grow"><b>Berhenti otomatis sesuai jadwal</b><span id="stopNote"></span></div>
+                <select class="input sm" id="stopHours"><option value="0">MATI</option><option value="2">2 Jam</option><option value="4">4 Jam</option><option value="6">6 Jam</option><option value="8">8 Jam</option><option value="12">12 Jam</option></select>
+                <button class="btn sm" id="btnStopApply">Terapkan</button></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small">
+              <h3>Log Watchdog <span class="small muted" id="afkLogNote"></span></h3>
+              <div class="seg" id="afkFilter">
+                <button data-f="all" class="on">Semua</button>
+                <button data-f="ERROR">Error</button>
+                <button data-f="WARN">Putus</button>
+                <button data-f="OK">Rejoin</button>
+              </div>
+            </div>
+            <div class="card-body"><div class="logbox" id="afkLog"></div></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ================= FAVORIT ================= -->
+      <div class="page" data-page="favorit">
+        <div class="card">
+          <div class="card-head">
+            <h2>Game &amp; Private Server Favorit</h2>
+            <button class="btn sm" id="btnFavSync"><i class="ic">&#xE72C;</i>Sync Semua</button>
+          </div>
+          <div class="card-body">
+            <p class="muted small">Simpan game yang sering kamu mainkan — gambar &amp; nama game otomatis diambil dari Roblox.</p>
+            <div class="row">
+              <input class="input grow" id="favLink" placeholder="Tempel link game atau link Private Server..." spellcheck="false">
+              <input class="input" id="favName" placeholder="Nama game (kosong = otomatis)" style="width:230px" spellcheck="false">
+              <button class="btn white" id="btnFavSave">Simpan</button>
+            </div>
+          </div>
+        </div>
+        <div class="card fill">
+          <div class="scroll pad" id="favScroll"><div class="fav-grid" id="favGrid"></div></div>
+        </div>
+      </div>
+
+      <!-- ================= RIWAYAT LOG ================= -->
+      <div class="page" data-page="log">
+        <div class="card">
+          <div class="card-head">
+            <h2>Riwayat Log &amp; Diagnosa Error</h2>
+            <button class="btn green sm" id="btnLogCopy">Salin Log</button>
+            <button class="btn sm" id="btnLogExport">Simpan .txt</button>
+            <button class="btn danger sm" id="btnLogClear">Bersihkan</button>
+          </div>
+          <div class="card-body">
+            <p class="muted small">Semua aktivitas peluncuran akun, penyebab gagal (cookie expired / 429 / crash), dan status Jaga AFK tercatat di sini.</p>
+            <div class="row">
+              <div class="seg" id="logFilter">
+                <button data-f="ALL" class="on">Semua</button>
+                <button data-f="ERROR">Error Saja</button>
+                <button data-f="Launcher">Peluncuran</button>
+                <button data-f="AFK">Jaga AFK</button>
+              </div>
+              <span class="spacer"></span>
+              <span class="small muted" id="logSummary">0 catatan · 0 error</span>
+            </div>
+          </div>
+        </div>
+        <div class="card fill">
+          <div class="logbox big" id="logBox"></div>
+        </div>
+      </div>
+
+      <!-- ================= PANDUAN ================= -->
+      <div class="page" data-page="panduan">
+        <div class="scroll">
+          <div class="card guide">
+            <div class="guide-head">
+              <div class="guide-badge"><i class="ic">&#xE765;</i></div>
+              <div>
+                <h2>Panduan Cepat &amp; Tombol Pintas</h2>
+                <p>Tombol pintas aktif di mana saja, termasuk saat kamu sedang di dalam game Roblox.</p>
+              </div>
+            </div>
+            <div class="guide-sec">T O M B O L &nbsp; P I N T A S</div>
+            <div id="guideRows"></div>
+            <div class="guide-sec">M O D E &nbsp; H E M A T</div>
+            <div class="guide-row"><div class="keycap glyph"><i class="ic">&#xE945;</i></div>
+              <div><b>Mode Ultimate &amp; Tidurkan Layar</b><span>Aktifkan di menu Mode Hemat untuk 10 FPS + Grafik Level 1 + Batas CPU 35% + Bisukan Total.</span></div></div>
+            <div class="guide-sec">L A N G K A H &nbsp; 1 - 2 - 3</div>
+            <div class="guide-row"><div class="keycap">1</div>
+              <div><b>Tambah akun</b><span>Klik <em>+ Akun</em> di kanan atas: login di halaman resmi Roblox, tempel cookie, atau impor banyak cookie sekaligus. Data akun disimpan terenkripsi di laptop ini.</span></div></div>
+            <div class="guide-row"><div class="keycap">2</div>
+              <div><b>Pilih game &amp; luncurkan</b><span>Tempel link game di Beranda, centang akun yang mau dibuka, lalu klik <em>Mulai Tercentang</em>. Simpan akun yang sering dibuka bareng sebagai Tim.</span></div></div>
+            <div class="guide-row"><div class="keycap">3</div>
+              <div><b>Tinggal AFK</b><span>Nyalakan Jaga AFK (masuk lagi otomatis + Anti-Kick), pilih Mode Hemat yang pas, lalu klik <em>Tutup ke Pojok</em> supaya RbxDeck jalan di latar.</span></div></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div class="overlay hidden" id="overlay"><div class="dialog" id="dialog"></div></div>
+
+<script src="app.js"></script>
+<script src="layar.js"></script>
+<script src="hemat.js"></script>
+<script src="afk.js"></script>
+<script src="favorit.js"></script>
+<script src="log.js"></script>
+</body>
+</html>
