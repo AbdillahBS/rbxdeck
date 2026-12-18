@@ -340,6 +340,7 @@ function accCard(a, idx) {
     <div class="acc-meta">
       <span class="tag">${esc(a.tag || `Alt ${idx + 1}`)}</span>
       <span class="tag">R$ ${fmtInt(a.robux || 0)}</span>
+      ${a.login_expired ? '<span class="tag warn" title="Cookie akun ini ditolak Roblox. Login ulang lewat + Akun (Login Resmi Roblox), datanya otomatis diperbarui.">Perlu login ulang</span>' : ""}
       ${a.has_note ? '<button class="tag key" data-acc="note" title="Salin catatan / password">🔑 ••••••</button>' : ""}
       ${pid ? `<span class="pid">● PID ${pid}</span>` : ""}
     </div>
@@ -591,6 +592,7 @@ const ACTIONS = {
 function drawSpark() {
   const cv = $("#spark"), dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;   // disembunyikan di jendela pendek
   if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -652,6 +654,7 @@ function applyTick(t) {
     else if (e.kind === "macro") pageHooks.layar?.onMacro?.(e);
     else if (e.kind === "status") $("#launchStatus").textContent = e.text;
     else if (e.kind === "update") showUpdate(e, true);
+    else if (e.kind === "update_progress") onUpdateProgress(e);
   }
   if (t.data_ver !== state.dataVer) refreshData();
   updateRunningMarks();
@@ -823,17 +826,62 @@ function showUpdate(u, notify) {
   }
 }
 
-function openUpdate() {
+function openUpdate(progress = null) {
   const u = state.update;
   if (!u) return;
   const notes = (u.notes || []).map(n => `<li>${esc(n)}</li>`).join("");
+  const busy = !!progress;
   const m = ui.open(`<h3>RbxDeck ${esc(u.version)} sudah ada</h3>
     <p class="dlg-msg">Kamu memakai versi ${esc(state.appVersion || "lama")}. Yang baru:</p>
     ${notes ? `<ul class="upd-notes">${notes}</ul>` : ""}
-    <p class="dlg-msg small">Cara update: download zip-nya, tutup RbxDeck, lalu ekstrak ke folder RbxDeck yang sama dan timpa semua file. Akun, setelan dan macro tidak ikut tertimpa.</p>
-    <div class="dlg-actions"><button class="btn text" data-close>Nanti</button>
-    <button class="btn green" id="updGo" autofocus>Buka halaman download</button></div>`);
-  $("#updGo", m.el).onclick = () => { call("open_download"); m.close(); };
+    <p class="dlg-msg small">Klik <b>Update sekarang</b>: RbxDeck mengunduh versi baru, menutup diri sebentar, lalu terbuka lagi sendiri. Akun, setelan dan macro tidak ikut tertimpa.</p>
+    <div class="upd-prog${busy ? "" : " hidden"}" id="updProg"><div class="upd-bar"><i id="updBar"></i></div><span id="updText">${esc(progress?.text || "")}</span></div>
+    <div class="dlg-actions"><button class="btn text" id="updWeb">Buka halaman download</button>
+    <button class="btn text" data-close>Nanti</button>
+    <button class="btn green" id="updGo" autofocus>Update sekarang</button></div>`, { locked: busy });
+  $("#updWeb", m.el).onclick = () => { call("open_download"); m.close(); };
+  $("#updGo", m.el).onclick = () => startUpdate(false);
+  if (busy) { setUpdateBusy(true); onUpdateProgress(progress); }
+  return m;
+}
+
+function setUpdateBusy(on) {
+  ["#updGo", "#updWeb"].forEach(id => { const b = $(id); if (b) b.disabled = on; });
+  const go = $("#updGo");
+  if (go) go.textContent = on ? "Memperbarui..." : "Update sekarang";
+  const close = $("#dialog [data-close]");
+  if (close) close.disabled = on;
+}
+
+async function startUpdate(closeRoblox) {
+  const r = await call("install_update", closeRoblox);
+  if (!r) return;
+  if (r.browser) { ui._close?.(false); toast("Update", r.msg, "info", 6000); return; }
+  if (r.need_close) {
+    const ok = await ui.confirm({
+      title: "Tutup semua Roblox dulu?",
+      msg: `Ada ${r.count} Roblox yang masih jalan. Supaya update bisa dipasang, semua Roblox ditutup dan Jaga AFK dimatikan. Setelah RbxDeck terbuka lagi, akun bisa langsung dibuka kembali.`,
+      ok: "Tutup Roblox & Update",
+    });
+    if (ok) { openUpdate({ stage: "download", pct: 0, text: "Menutup Roblox..." }); startUpdate(true); }
+    return;
+  }
+  if (!r.ok) { toast("Update", r.msg || "Update belum bisa dimulai.", "error", 7000); return; }
+  if (!$("#updProg")) openUpdate({ stage: "download", pct: 0, text: "Menyiapkan update..." });
+  else { $("#updProg").classList.remove("hidden"); setUpdateBusy(true); }
+}
+
+function onUpdateProgress(e) {
+  const box = $("#updProg");
+  if (e.stage === "error") {
+    if (box) { setUpdateBusy(false); $("#updText").textContent = e.text; box.classList.add("err"); }
+    toast("Update gagal", `${e.text} Kamu juga bisa update lewat halaman download.`, "error", 9000);
+    return;
+  }
+  if (!box) return;
+  box.classList.remove("hidden", "err");
+  $("#updBar").style.width = `${Math.max(2, Math.min(100, e.pct || 0))}%`;
+  $("#updText").textContent = e.text || "";
 }
 
 // ---------------- Mulai ----------------
@@ -849,6 +897,7 @@ async function boot() {
   state.appVersion = b.app_version || "";
   $("#appVer").textContent = state.appVersion ? `v${state.appVersion}` : "";
   if (b.update) showUpdate(b.update, false);
+  if (b.notice) setTimeout(() => toast(b.notice.title, b.notice.msg, b.notice.type, 8000), 1200);
   Object.values(pageHooks).forEach(h => h.boot?.(b));
   switchPage("beranda");
 }

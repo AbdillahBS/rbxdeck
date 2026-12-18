@@ -40,7 +40,7 @@ mengatur semua jendelanya, menghemat beban laptop, dan menjaganya tetap di dalam
 - **Kabar ke HP**: pesan ke Discord kalau ada akun yang perlu dicek, plus ringkasan rutin.
 - **Otomasi**: auto klik, gerak barengan, sentil berkala (akun lain digilir tiap sekian detik),
   rekam dan putar macro.
-- **Pemberitahuan pembaruan**: aplikasi memberi tahu kalau ada versi baru beserta daftar perubahannya.
+- **Update sekali klik**: aplikasi memberi tahu kalau ada versi baru, lalu bisa memasangnya sendiri.
 
 ![Mode Hemat](docs/mode-hemat.png)
 
@@ -79,6 +79,7 @@ Saat Jaga AFK menyala, RbxDeck membaca log Roblox setiap akun (`%LOCALAPPDATA%\R
 | Internet putus | Menunggu sampai koneksi kembali tanpa menghabiskan jatah percobaan |
 | Gagal berulang | Jeda makin panjang: 35 → 70 → 140 → 280 detik (paling lama 5 menit) |
 | Akun dibuka di perangkat lain (kode 273) | Tidak dimasukkan ulang, supaya tidak saling tendang |
+| Cookie akun kedaluwarsa | Akun ditandai **Perlu login ulang**, tidak dicoba masuk terus-terusan, dan dikabarkan ke HP. Cookie akun yang dijaga dicek tiap 6 jam |
 | Jendela Roblox tertutup | Dibuka lagi ke game yang sama |
 | Roblox macet ("Not Responding") lebih dari 2 menit | Ditutup lalu dimasukkan lagi |
 | Layar laptop sudah mati | Anti-Kick tetap jalan; layar hanya menyala sekejap lalu dimatikan lagi |
@@ -141,7 +142,12 @@ RbxDeck memeriksa `https://rbxdeck.vercel.app/download/info.json` 8 detik setela
 Kalau ada versi lebih baru, muncul tulisan hijau **Update tersedia** di bawah logo, notifikasi, dan catatan
 perubahannya. Tidak ada data akun yang dikirim; yang diambil hanya file info versi.
 
-Cara update: download zip terbaru, tutup RbxDeck, lalu ekstrak ke folder yang sama dan timpa semua file.
+**Update sekali klik (versi 1.3 ke atas):** klik **Update sekarang**. RbxDeck mengunduh zip baru, mencocokkan
+SHA-256-nya dengan website, menutup diri sebentar, mengganti `RbxDeck.exe` dan `_internal`, lalu terbuka lagi.
+Roblox yang masih jalan perlu ditutup dulu (RbxDeck menawarkan untuk menutupnya). Kalau pemasangan gagal,
+versi lama dikembalikan otomatis.
+
+**Update manual:** download zip terbaru, tutup RbxDeck, lalu ekstrak ke folder yang sama dan timpa semua file.
 Akun, setelan dan macro tidak ikut tertimpa karena tidak ada di dalam zip.
 
 Daftar perubahan setiap versi ada di [app_version.py](app_version.py).
@@ -202,6 +208,7 @@ rbxdeck/
 | `overlay_notice.py` | Tulisan kecil di atas layar saat merekam / memutar macro (tidak mencuri fokus game) |
 | `afk_watchdog.py` | Jaga AFK: anti-kick, deteksi putus dari log Roblox & Roblox macet, masuk ulang, pindah server, restart berkala |
 | `notifier.py` | Kabar ke HP lewat webhook Discord (digabung, disimpan saat offline, ringkasan rutin) |
+| `updater.py` | Update sekali klik: download, cek SHA-256, pasang, kembalikan versi lama kalau gagal |
 | `optimizer.py` | Mode Hemat: FPS, CPU, RAM, pendingin, VGA |
 | `audio_sessions.py` | Bisukan Roblox lewat Volume Mixer Windows |
 | `web_login.py` | Jendela login resmi Roblox |

@@ -182,6 +182,7 @@ class AfkWatchdog:
     MAX_REJOIN_DELAY_SEC = 300
     HANG_SEC = 120              # jendela Roblox "Not Responding" terus-menerus selama ini = macet
     NET_DOWN_NOTIFY_SEC = 120   # internet putus selama ini baru dikabarkan ke HP
+    COOKIE_CHECK_SEC = 6 * 3600 # cek cookie akun yang dijaga sesering ini
 
     def __init__(self, store, launcher, win_mgr, optimizer=None):
         self.store = store
@@ -231,6 +232,8 @@ class AfkWatchdog:
         self._hung_since: Dict[str, float] = {}
         self._net_down_since = 0.0
         self.hang_events = 0
+        self._last_cookie_check = 0.0
+        self._cookie_check_running = False
 
         self._last_anti_kick_ts = 0.0
         self._last_log_cleanup_ts = 0.0
@@ -267,6 +270,7 @@ class AfkWatchdog:
             return
         self._stop_event.clear()
         self._last_anti_kick_ts = time.time()
+        self._last_cookie_check = time.time() - self.COOKIE_CHECK_SEC + 60   # cek pertama 1 menit setelah mulai
         # Jangan langsung bersih-bersih log saat aplikasi baru dibuka; tunggu 30 menit pertama
         self._last_log_cleanup_ts = time.time()
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -789,7 +793,33 @@ class AfkWatchdog:
                     self.optimizer.trim_roblox_ram()
             else:
                 self._log(f"[REJOIN GAGAL] {msg}")
-                self._notify(f"🔴 @{username_of(self, uid)} gagal dimasukkan ulang: {msg}")
+                acc = self.store.accounts.get(uid) or {}
+                if acc.get("login_expired"):
+                    # Cookie ditolak: mencoba lagi tidak ada gunanya sampai akun login ulang
+                    self.launcher.forget_account(uid)
+                    self._log(f"@{username_of(self, uid)} perlu login ulang (cookie kedaluwarsa). Berhenti dijaga.")
+                    self._notify(f"🔑 @{username_of(self, uid)} perlu login ulang: cookie kedaluwarsa, jadi tidak bisa "
+                                 f"dimasukkan lagi. Login ulang lewat + Akun di RbxDeck.")
+                else:
+                    self._notify(f"🔴 @{username_of(self, uid)} gagal dimasukkan ulang: {msg}")
+
+    def _check_cookies(self):
+        """Cek cookie akun yang sedang dijaga, supaya yang kedaluwarsa ketahuan sebelum akunnya putus."""
+        try:
+            for uid in list(self.launcher.account_targets.keys()):
+                if self._stop_event.is_set():
+                    return
+                valid = self.store.check_cookie(uid)
+                if valid is False and self.store.set_login_expired(uid, True):
+                    name = username_of(self, uid)
+                    self._log(f"@{name} perlu login ulang (cookie kedaluwarsa). Selama masih di game akun tetap jalan.")
+                    self._notify(f"🔑 @{name} perlu login ulang: cookie kedaluwarsa. Selama masih di game akun tetap "
+                                 f"jalan, tapi kalau putus tidak bisa dimasukkan lagi. Login ulang lewat + Akun.")
+                elif valid is True:
+                    self.store.set_login_expired(uid, False)
+                time.sleep(1.0)
+        finally:
+            self._cookie_check_running = False
 
     def _hung_roblox_pids(self) -> set:
         """PID Roblox yang dijaga dan jendelanya sedang "Not Responding" menurut Windows."""
@@ -890,6 +920,12 @@ class AfkWatchdog:
                 self._prune_dead_targets()
 
             self._check_rolling_restart()
+
+            if (self.auto_rejoin_enabled and not self._cookie_check_running
+                    and (now - self._last_cookie_check) >= self.COOKIE_CHECK_SEC):
+                self._last_cookie_check = now
+                self._cookie_check_running = True
+                threading.Thread(target=self._check_cookies, daemon=True).start()
 
             if (now - self._last_log_cleanup_ts) >= 1800 and self.optimizer:
                 self._last_log_cleanup_ts = now

@@ -323,6 +323,8 @@ class AccountStore:
         self.accounts: Dict[str, dict] = {}
         self.favorites: List[dict] = []
         self.teams: Dict[str, List[str]] = {}
+        self._save_lock = threading.Lock()
+        self.on_change: Optional[Callable[[], None]] = None   # dipanggil saat data akun berubah dari latar
         self.load()
 
     def load(self):
@@ -351,8 +353,56 @@ class AccountStore:
             "favorites": self.favorites,
             "teams": self.teams,
         }
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
+        # Tulis ke file sementara lalu tukar: accounts.json tidak pernah setengah jadi,
+        # walau dua bagian aplikasi menyimpan bersamaan atau PC mati saat menyimpan.
+        with self._save_lock:
+            tmp = self.file_path.with_name(self.file_path.name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            for attempt in range(5):
+                try:
+                    os.replace(tmp, self.file_path)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.2)
+
+    def set_login_expired(self, user_id: str, expired: bool) -> bool:
+        """Tandai akun yang cookie-nya ditolak Roblox. True kalau tandanya berubah."""
+        acc = self.accounts.get(str(user_id))
+        if not acc or bool(acc.get("login_expired")) == expired:
+            return False
+        if expired:
+            acc["login_expired"] = True
+        else:
+            acc.pop("login_expired", None)
+        self.save()
+        if self.on_change:
+            try:
+                self.on_change()
+            except Exception:
+                pass
+        return True
+
+    def check_cookie(self, user_id: str) -> Optional[bool]:
+        """True = cookie masih diterima Roblox, False = ditolak (perlu login ulang), None = belum bisa dicek."""
+        cookie = self.get_cookie(str(user_id))
+        if not cookie:
+            return None
+        try:
+            resp = requests.get(
+                "https://users.roblox.com/v1/users/authenticated",
+                headers={"Cookie": f".ROBLOSECURITY={cookie}", "User-Agent": "Roblox/WinInet"},
+                timeout=10,
+            )
+        except requests.RequestException:
+            return None
+        if resp.status_code == 200:
+            return True
+        if resp.status_code == 401:
+            return False
+        return None
 
     @staticmethod
     def extract_cookie(raw_input: str) -> str:
@@ -1068,7 +1118,10 @@ class RobloxLauncher:
 
         ok, ticket_or_err = self.get_auth_ticket(cookie)
         if not ok:
+            if "Cookie expired" in ticket_or_err:
+                self.store.set_login_expired(uid, True)
             return False, f"@{acc['username']}: {ticket_or_err}"
+        self.store.set_login_expired(uid, False)
 
         tracker_id = str(random.randint(100000000000, 999999999999))
         launch_time_ms = int(time.time() * 1000)

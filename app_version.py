@@ -10,13 +10,25 @@ Cara merilis versi baru:
 3. Upload ulang folder website ke Vercel. Semua pengguna versi lama akan mendapat pemberitahuan.
 """
 
-VERSION = "1.2"
+VERSION = "1.3"
 
 UPDATE_INFO_URL = "https://rbxdeck.vercel.app/download/info.json"
 DOWNLOAD_PAGE_URL = "https://rbxdeck.vercel.app/#download"
 
 # Terbaru di atas. Tulis dengan bahasa pengguna, bukan bahasa programmer.
 CHANGELOG = [
+    {
+        "version": "1.3",
+        "date": "2026-12-18",
+        "notes": [
+            "Update sekali klik: mulai versi ini, tombol Update sekarang mengunduh versi baru, memeriksa keasliannya, "
+            "memasangnya, lalu membuka RbxDeck lagi. Akun, setelan dan macro tetap aman, dan kalau gagal versi lama dipakai lagi.",
+            "Akun yang cookie-nya kedaluwarsa ditandai \"Perlu login ulang\" dan tidak dicoba masuk terus-terusan. "
+            "Jaga AFK juga memeriksa cookie akun yang dijaga tiap 6 jam dan mengabari ke HP.",
+            "Daftar akun disimpan dengan cara yang lebih aman, tidak bisa rusak kalau laptop mati saat menyimpan.",
+            "Menu samping tidak terpotong lagi saat jendela RbxDeck dikecilkan.",
+        ],
+    },
     {
         "version": "1.2",
         "date": "2026-12-18",

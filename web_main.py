@@ -42,6 +42,7 @@ from app_version import DOWNLOAD_PAGE_URL, UPDATE_INFO_URL, VERSION as APP_VERSI
 from core_launcher import AccountStore, MultiInstanceManager, RobloxLauncher
 from input_automation import KEY_MAP, InputAutomationManager
 from notifier import DiscordNotifier
+import updater
 from optimizer import SystemOptimizer
 from window_manager import RobloxWindowManager
 
@@ -60,6 +61,8 @@ SINGLE_INSTANCE = "Local\\RbxDeck_HTML_SingleInstance"
 # (main.py memakai nama ini tanpa pernah mendefinisikannya, jadi peringatannya tidak pernah muncul.)
 JOIN_CHECK_TIMEOUT = 90
 NUDGE_KEYS = ["E", "Q", "R", "F", "1", "2", "3", "4", "Space", "left_click"]
+# Alamat info versi; bisa diganti lewat variabel lingkungan untuk uji update di PC sendiri
+UPDATE_URL = os.environ.get("RBXDECK_UPDATE_INFO_URL") or UPDATE_INFO_URL
 LOG_FILE = "romanager.log"
 
 
@@ -258,6 +261,9 @@ class WebApi:
         self._notifier = None
         self._summary_base = None
         self._update_notified = ""
+        self._update_info = None    # isi info.json lengkap (file & sha256) untuk update sekali klik
+        self._update_busy = False
+        self._boot_notice = None    # pesan hasil update, ditampilkan sekali saat halaman siap
 
     # ------------------------------------------------------------------
     # MULAI & SELESAI
@@ -283,6 +289,7 @@ class WebApi:
         self._inp.on_event = self._on_input_event
         self._inp.start_hotkeys()
         self._wd.on_log_callback = self._append_watchdog_log
+        self._store.on_change = self._bump
         self._notifier = DiscordNotifier(user_agent=f"RbxDeck/{APP_VERSION}")
         self._notifier.summary_provider = self._afk_summary
         self._wd.on_notify = self._notifier.notify
@@ -293,6 +300,7 @@ class WebApi:
         self._start_join_checker()
         self._start_status_worker()
         self._start_update_checker()
+        self._report_last_update()
         return {"ok": True}
 
     def _shutdown(self):
@@ -459,6 +467,7 @@ class WebApi:
                 "avatar_url": acc.get("avatar_url", ""),
                 "is_main": bool(acc.get("is_main", False)),
                 "has_note": bool(acc.get("note_enc") or acc.get("note")),  # isinya tidak dikirim
+                "login_expired": bool(acc.get("login_expired")),
             })
         return out
 
@@ -494,7 +503,7 @@ class WebApi:
     def _check_update_once(self):
         """Baca info.json di website. Tidak mengirim data apa pun selain permintaan biasa."""
         try:
-            r = requests.get(UPDATE_INFO_URL, timeout=10,
+            r = requests.get(UPDATE_URL, timeout=10,
                              headers={"User-Agent": f"RbxDeck/{APP_VERSION}", "Cache-Control": "no-cache"})
             if r.status_code != 200:
                 return
@@ -507,6 +516,7 @@ class WebApi:
         if not remote or not is_newer(remote, APP_VERSION):
             return
         notes = [str(n) for n in (info.get("notes") or []) if str(n).strip()][:8]
+        self._update_info = info
         self._update = {"version": remote, "notes": notes, "date": str(info.get("date") or ""),
                         "size_mb": info.get("size_mb") or 0}
         if self._update_notified == remote:
@@ -519,12 +529,85 @@ class WebApi:
         webbrowser.open(DOWNLOAD_PAGE_URL)
         return True
 
+    # ---------- Update sekali klik ----------
+    @staticmethod
+    def _roblox_count() -> int:
+        n = 0
+        for proc in psutil.process_iter(["name"]):
+            if (proc.info.get("name") or "").lower() == ROBLOX_EXE:
+                n += 1
+        return n
+
+    def install_update(self, close_roblox: bool = False) -> dict:
+        info = self._update_info
+        if not self._update or not info:
+            return {"ok": False, "msg": "Belum ada versi baru."}
+        if not getattr(sys, "frozen", False):
+            self.open_download()
+            return {"ok": False, "browser": True,
+                    "msg": "Update otomatis hanya untuk versi exe. Halaman download dibuka."}
+        if self._update_busy:
+            return {"ok": True, "started": True}
+        running = self._roblox_count()
+        if running and not close_roblox:
+            return {"ok": False, "need_close": True, "count": running}
+        self._update_busy = True
+        threading.Thread(target=self._do_update, args=(dict(info), bool(close_roblox)), daemon=True).start()
+        return {"ok": True, "started": True}
+
+    def _do_update(self, info: dict, close_roblox: bool):
+        version = str(info.get("version"))
+        try:
+            if close_roblox:
+                # Matikan penjaga dulu, kalau tidak Jaga AFK langsung membuka Roblox-nya lagi
+                self._wd.auto_rejoin_enabled = False
+                self._wd.anti_kick_enabled = False
+                self._launcher.account_targets.clear()
+                self._mutex.close_existing_roblox()
+                self._add_log("INFO", "Sistem", "Semua Roblox ditutup untuk memasang update.")
+            self._emit("update_progress", stage="download", pct=0, text="Mengunduh update...")
+            staged = updater.download_and_stage(
+                info, UPDATE_URL, f"RbxDeck/{APP_VERSION}",
+                on_progress=lambda pct: self._emit("update_progress", stage="download", pct=pct,
+                                                   text=f"Mengunduh update... {pct}%"))
+            self._emit("update_progress", stage="install", pct=100,
+                       text="Memasang update. RbxDeck tertutup sebentar lalu terbuka lagi sendiri.")
+            self._add_log("INFO", "Sistem", f"Memasang RbxDeck {version}...")
+            updater.launch_installer(staged, HERE, version)
+            time.sleep(3.0)   # halaman membaca status tiap 1,5 detik: beri waktu pesan "Memasang" tampil
+            self._window.destroy()
+        except Exception as exc:
+            msg = str(exc) if isinstance(exc, updater.UpdateError) else f"Update gagal: {exc}"
+            self._add_log("ERROR", "Sistem", msg)
+            self._emit("update_progress", stage="error", pct=0, text=msg)
+        finally:
+            self._update_busy = False
+
+    def _take_boot_notice(self):
+        notice, self._boot_notice = self._boot_notice, None
+        return notice
+
+    def _report_last_update(self):
+        result = updater.read_result(HERE)
+        if not result:
+            return
+        if result.startswith("ok"):
+            ver = result[2:].strip() or APP_VERSION
+            self._add_log("OK", "Sistem", f"RbxDeck berhasil diperbarui ke versi {ver}.")
+            self._boot_notice = {"title": "Update selesai", "msg": f"RbxDeck sekarang versi {ver}. Akun & setelan tetap aman.",
+                                 "type": "ok"}
+        else:
+            why = result[5:].strip() if result.startswith("gagal") else result
+            self._add_log("ERROR", "Sistem", f"Update gagal dipasang, versi lama dipakai lagi: {why}")
+            self._boot_notice = {"title": "Update gagal", "msg": f"Versi lama dipakai lagi. {why}", "type": "error"}
+
     def get_boot(self) -> dict:
         inp = self._inp
         return {
             **self.get_data(),
             "app_version": APP_VERSION,
             "update": self._update,
+            "notice": self._take_boot_notice(),
             "client_count": len(self._launcher.find_roblox_executables()),
             "client_path": self._launcher.custom_exe_path or "",
             "hemat_badge": hemat_badge(self._opt.active_fps_key, self._opt.ultimate_active),
