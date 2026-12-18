@@ -1,0 +1,2 @@
+2026-12-18T12:17:43.000Z,0.1,a1,6 [FLog::Output] ! Joining game '3c90e0cf-b632-486e-810a-627e8b08037e' place 127888232241302 at 10.116.182.62
+2026-12-18T12:18:03.000Z,20.1,a1,6 [DFLog::NetworkClient] Failed to connect to server 10.116.182.62. Disconnect code: 279. Timeout

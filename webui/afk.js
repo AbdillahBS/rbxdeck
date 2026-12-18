@@ -2,7 +2,45 @@
 "use strict";
 
 (() => {
-  const A = { timer: 0, active: false, filter: "all", data: null, logSig: "" };
+  const A = { timer: 0, active: false, filter: "all", data: null, logSig: "", stDays: 7, stAt: 0, stSig: "" };
+
+  // ---------- Statistik per akun ----------
+  const DAYN = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  function dur(sec) {
+    const m = Math.floor(sec / 60), h = Math.floor(m / 60);
+    return h ? `${h}j ${m % 60}m` : `${m}m`;
+  }
+  function renderStats(r) {
+    if (!r) return;
+    const sig = JSON.stringify(r);
+    if (sig === A.stSig) return;
+    A.stSig = sig;
+    const chart = $("#stChart");
+    chart.classList.toggle("hidden", r.days < 2);
+    if (r.days >= 2) {
+      const max = Math.max(3600, ...r.per_day.map(d => d.online));
+      chart.innerHTML = r.per_day.map(d => {
+        const dt = new Date(d.day + "T12:00:00");
+        const pct = Math.round(d.online / max * 100);
+        const tip = `${d.day}: online ${dur(d.online)} · ${d.dc}x putus · ${d.rejoin}x masuk lagi`;
+        return `<div class="st-col" title="${esc(tip)}"><div class="st-bar"><i style="height:${Math.max(d.online ? 3 : 0, pct)}%"></i></div>
+          <b>${d.online >= 3600 ? Math.round(d.online / 3600) + "j" : d.online >= 60 ? Math.floor(d.online / 60) + "m" : d.online ? "<1m" : "-"}</b><span>${DAYN[dt.getDay()]}</span></div>`;
+      }).join("");
+    }
+    const t = r.total;
+    $("#stTable").innerHTML = r.rows.length
+      ? `<div class="st-row head"><span>Akun</span><span>Online</span><span>Putus</span><span>Masuk lagi</span><span>Gagal</span><span>Macet</span></div>`
+        + r.rows.map(x => `<div class="st-row"><span class="nm">@${esc(x.name)}</span><span>${dur(x.online)}</span>
+          <span class="${x.dc ? "warn" : ""}">${x.dc}</span><span>${x.rejoin}</span>
+          <span class="${x.fail ? "bad" : ""}">${x.fail}</span><span class="${x.hang ? "warn" : ""}">${x.hang}</span></div>`).join("")
+        + (r.rows.length > 1 ? `<div class="st-row foot"><span>Total ${r.rows.length} akun</span><span>${dur(t.online)}</span><span>${t.dc}</span><span>${t.rejoin}</span><span>${t.fail}</span><span>${t.hang}</span></div>` : "")
+      : `<div class="empty">Belum ada catatan${r.days === 1 ? " hari ini" : ""}. Statistik terisi sendiri selama akun dibuka lewat RbxDeck.</div>`;
+  }
+  async function loadStats(force) {
+    if (!force && Date.now() - A.stAt < 15000) return;
+    A.stAt = Date.now();
+    renderStats(await api().get_stats(A.stDays));
+  }
 
   function renderLog() {
     const d = A.data;
@@ -82,11 +120,19 @@
     return r;
   }
 
+  function renderResume(r) {
+    if (!r) return;
+    $("#rsAuto").checked = !!r.autostart;
+    $("#rsHint").dataset.other = r.other ? "1" : "";
+  }
+
   async function load() {
     if (!A.active || document.hidden) return;
     try {
       render(await api().get_afk());
       renderNotif(await api().get_notif());
+      if (!A.resumeLoaded) { A.resumeLoaded = true; renderResume(await api().get_resume()); }
+      await loadStats(false);
     } catch (e) { /* jendela sedang ditutup */ }
   }
 
@@ -148,6 +194,29 @@
           btn.textContent = "Kirim Tes";
         }
       };
+      $("#stRange").addEventListener("click", e => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        A.stDays = +b.dataset.d;
+        $$("#stRange button").forEach(x => x.classList.toggle("on", x === b));
+        loadStats(true);
+      });
+      $("#btnStReset").onclick = async () => {
+        const ok = await ui.confirm({ title: "Kosongkan Statistik", msg: "Catatan online, putus & masuk lagi semua akun selama 7 hari terakhir dihapus.", ok: "Kosongkan", danger: true });
+        if (!ok) return;
+        renderStats(await call("reset_stats"));
+        A.stAt = 0;
+        loadStats(true);
+      };
+      $("#rsAuto").addEventListener("change", async e => {
+        const r = await call("set_autostart", e.target.checked);
+        if (!r) return;
+        renderResume(r);
+        if (!r.ok) { toast("Lanjut setelah restart", r.msg, "error", 7000); return; }
+        toast("Lanjut setelah restart", r.autostart
+          ? "Nyala. RbxDeck ikut terbuka saat Windows menyala, hanya kalau ada Jaga AFK yang terputus."
+          : "Mati. RbxDeck tidak dibuka otomatis saat Windows menyala.", r.autostart ? "ok" : "info", 6000);
+      });
       $("#btnStopApply").onclick = async () => {
         const d = await call("set_stop_hours", +$("#stopHours").value);
         if (!d) return;

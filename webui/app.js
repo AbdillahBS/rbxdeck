@@ -525,6 +525,76 @@ function openAddAccount() {
   tabs.login();
 }
 
+// ---------------- Cadangan akun (pindah laptop / install ulang Windows) ----------------
+function openBackup() {
+  const m = ui.open(`<h3>Cadangan Akun</h3>
+    <p class="dlg-msg">Untuk pindah laptop atau install ulang Windows. Cookie di accounts.json terkunci ke Windows ini, jadi pindahkan akun lewat file cadangan berkata sandi.</p>
+    <div class="bk-choice">
+      <button class="bk-opt" id="bkSave"><i class="ic">&#xE74E;</i><b>Simpan cadangan</b><span>Semua akun, catatan, favorit &amp; tim jadi 1 file.</span></button>
+      <button class="bk-opt" id="bkLoad"><i class="ic">&#xE777;</i><b>Pulihkan dari file</b><span>Akun yang sudah ada di sini tidak dihapus.</span></button>
+    </div>
+    <div class="dlg-actions"><button class="btn text" data-close>Tutup</button></div>`);
+  $("#bkSave", m.el).onclick = backupSave;
+  $("#bkLoad", m.el).onclick = backupLoad;
+}
+
+function backupSave() {
+  const m = ui.open(`<h3>Simpan Cadangan Akun</h3>
+    <p class="dlg-msg small">Siapa pun yang punya file ini DAN tahu kata sandinya bisa memakai akunmu. Kata sandi yang lupa tidak bisa dipulihkan.</p>
+    <label class="fl">Kata sandi (minimal 6 karakter)</label>
+    <input class="input" id="bkPw" type="password" autocomplete="new-password" autofocus>
+    <label class="fl">Ulangi kata sandi</label>
+    <input class="input" id="bkPw2" type="password" autocomplete="new-password">
+    <div class="dlg-status" id="bkStatus"></div>
+    <div class="dlg-actions"><button class="btn text" data-close>Batal</button>
+      <button class="btn green" id="bkGo">Pilih tempat simpan...</button></div>`);
+  const st = $("#bkStatus", m.el), go = $("#bkGo", m.el);
+  const run = async () => {
+    const pw = $("#bkPw", m.el).value, pw2 = $("#bkPw2", m.el).value;
+    st.className = "dlg-status err";
+    if (pw.length < 6) { st.textContent = "Kata sandi minimal 6 karakter."; return; }
+    if (pw !== pw2) { st.textContent = "Kedua kata sandi tidak sama."; return; }
+    go.disabled = true; st.className = "dlg-status"; st.textContent = "Menunggu tempat simpan dipilih...";
+    const r = await call("backup_accounts", pw);
+    go.disabled = false;
+    if (!r || r.cancel) { st.textContent = ""; return; }
+    if (!r.ok) { st.className = "dlg-status err"; st.textContent = r.msg; return; }
+    m.close(true);
+    toast("Cadangan tersimpan", `${r.msg} Simpan file-nya di flashdisk / Google Drive.`, "ok", 8000);
+  };
+  go.onclick = run;
+  $$("input", m.el).forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") run(); }));
+}
+
+async function backupLoad() {
+  ui._close?.(false);
+  const path = await call("pick_backup_file");
+  if (!path) return;
+  const name = path.split(/[\\/]/).pop();
+  const m = ui.open(`<h3>Pulihkan Cadangan Akun</h3>
+    <p class="dlg-msg small">File: ${esc(name)}</p>
+    <label class="fl">Kata sandi file cadangan</label>
+    <input class="input" id="bkPw" type="password" autocomplete="off" autofocus>
+    <div class="dlg-status" id="bkStatus"></div>
+    <div class="dlg-actions"><button class="btn text" data-close>Batal</button>
+      <button class="btn green" id="bkGo">Pulihkan</button></div>`);
+  const st = $("#bkStatus", m.el), go = $("#bkGo", m.el);
+  const run = async () => {
+    const pw = $("#bkPw", m.el).value;
+    if (!pw) return;
+    go.disabled = true; st.className = "dlg-status"; st.textContent = "Membuka file cadangan...";
+    const r = await call("restore_accounts", path, pw);
+    go.disabled = false;
+    if (!r) { st.textContent = ""; return; }
+    if (!r.ok) { st.className = "dlg-status err"; st.textContent = r.msg; $("#bkPw", m.el).select(); return; }
+    m.close(true);
+    toast("Cadangan dipulihkan", r.msg, "ok", 7000);
+    tickNow();
+  };
+  go.onclick = run;
+  $("#bkPw", m.el).addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+}
+
 async function pasteCookie() {
   const raw = await ui.prompt({ title: "Tempel Cookie", label: "Tempel cookie .ROBLOSECURITY:", area: true, ok: "Tambahkan" });
   if (!raw || !raw.trim()) return;
@@ -584,6 +654,7 @@ const ACTIONS = {
   "new-team": newTeam,
   "refresh-profiles": async () => { await call("refresh_profiles"); toast("Segarkan Profil", "Memperbarui Robux & foto profil semua akun di latar...", "info"); },
   "paste-cookie": pasteCookie,
+  backup: openBackup,
   "launch-selected": () => launchUids(checkedUids()),
   "close-all": () => pageHooks.layar.closeAll(),
 };
@@ -884,6 +955,22 @@ function onUpdateProgress(e) {
   $("#updText").textContent = e.text || "";
 }
 
+// Sesi Jaga AFK sebelumnya terputus (laptop restart / RbxDeck tertutup paksa): lanjutkan?
+async function offerResume(o) {
+  const ago = o.age_min >= 60 ? `${Math.floor(o.age_min / 60)} jam lalu` : o.age_min >= 2 ? `${o.age_min} menit lalu` : "barusan";
+  const names = o.names.join(", ") + (o.count > o.names.length ? ` dan ${o.count - o.names.length} lainnya` : "");
+  const yes = await ui.confirm({
+    title: "Lanjutkan Jaga AFK?",
+    msg: `RbxDeck tertutup tanpa tombol Keluar (${ago}) saat sedang menjaga ${o.count} akun: ${names}. Masukkan lagi akun-akun itu ke game yang sama, satu per satu?`,
+    ok: "Lanjutkan", cancel: "Tidak",
+  });
+  const r = await call("resume_answer", !!yes);
+  if (!r) return;
+  if (yes && r.ok && r.count) toast("Jaga AFK dilanjutkan", `${r.count} akun dimasukkan lagi satu per satu.`, "ok", 6000);
+  else if (yes && !r.ok) toast("Jaga AFK", r.msg || "Sesi lama tidak bisa dilanjutkan.", "warn", 6000);
+  tickNow();
+}
+
 // ---------------- Mulai ----------------
 async function boot() {
   const b = await call("get_boot");
@@ -898,6 +985,7 @@ async function boot() {
   $("#appVer").textContent = state.appVersion ? `v${state.appVersion}` : "";
   if (b.update) showUpdate(b.update, false);
   if (b.notice) setTimeout(() => toast(b.notice.title, b.notice.msg, b.notice.type, 8000), 1200);
+  if (b.resume_offer) setTimeout(() => offerResume(b.resume_offer), 1400);
   Object.values(pageHooks).forEach(h => h.boot?.(b));
   switchPage("beranda");
 }

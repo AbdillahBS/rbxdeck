@@ -10,13 +10,27 @@ Cara merilis versi baru:
 3. Upload ulang folder website ke Vercel. Semua pengguna versi lama akan mendapat pemberitahuan.
 """
 
-VERSION = "1.3"
+VERSION = "1.4"
 
 UPDATE_INFO_URL = "https://rbxdeck.vercel.app/download/info.json"
 DOWNLOAD_PAGE_URL = "https://rbxdeck.vercel.app/#download"
 
 # Terbaru di atas. Tulis dengan bahasa pengguna, bukan bahasa programmer.
 CHANGELOG = [
+    {
+        "version": "1.4",
+        "date": "2026-12-18",
+        "notes": [
+            "Lanjut setelah laptop restart: nyalakan di Jaga AFK > 5. Kalau laptop restart sendiri (Windows Update, "
+            "listrik padam) saat Jaga AFK jalan, RbxDeck terbuka sendiri lalu memasukkan lagi akun-akun tadi ke game "
+            "yang sama, satu per satu. Kalau RbxDeck dibuka manual, RbxDeck menawarkan untuk melanjutkan.",
+            "Cadangan akun untuk pindah laptop atau install ulang Windows: tombol Cadangan di daftar akun menyimpan "
+            "semua akun, catatan, favorit dan tim ke 1 file berkata sandi, lalu bisa dipulihkan di laptop lain.",
+            "Statistik per akun di halaman Jaga AFK: lama online, berapa kali putus, masuk lagi, gagal dan macet, "
+            "untuk hari ini atau 7 hari terakhir.",
+            "Tampilan bahasa Inggris: klik tombol EN di pojok kiri bawah (klik ID untuk kembali ke bahasa Indonesia).",
+        ],
+    },
     {
         "version": "1.3",
         "date": "2026-12-18",

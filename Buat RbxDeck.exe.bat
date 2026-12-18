@@ -28,7 +28,7 @@ if exist "%BAK%" (
   echo Memakai cadangan data dari build sebelumnya: %BAK%
 ) else (
   mkdir "%BAK%"
-  for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json romanager.log .rbxdeck_bisu) do (
+  for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json rbxdeck_session.json rbxdeck_stats.json rbxdeck_ui.json romanager.log .rbxdeck_bisu) do (
     if exist "%OUT%\%%F" copy /y "%OUT%\%%F" "%BAK%\%%F" >nul
   )
   if exist "%OUT%\macros" xcopy /e /i /q /y "%OUT%\macros" "%BAK%\macros" >nul
@@ -38,12 +38,12 @@ rem 2) Build (folder dist\RbxDeck dihapus lalu dibuat ulang oleh PyInstaller)
 %PY% -m PyInstaller --noconfirm --clean --onedir --windowed --name RbxDeck ^
   --specpath build --icon "%~dp0webui\img\rbxdeck.ico" --add-data "%~dp0webui;webui" ^
   --hidden-import mutex_keeper ^
-  --hidden-import web_login --hidden-import overlay_notice web_main.py
+  --hidden-import web_login --hidden-import overlay_notice --hidden-import account_backup web_main.py
 set BUILD_ERR=%errorlevel%
 
 rem 3) Kembalikan data exe lama (dilakukan juga kalau build gagal)
 if not exist "%OUT%" mkdir "%OUT%"
-for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json romanager.log .rbxdeck_bisu) do (
+for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json rbxdeck_session.json rbxdeck_stats.json rbxdeck_ui.json romanager.log .rbxdeck_bisu) do (
   if exist "%BAK%\%%F" copy /y "%BAK%\%%F" "%OUT%\%%F" >nul
 )
 if exist "%BAK%\macros" xcopy /e /i /q /y "%BAK%\macros" "%OUT%\macros" >nul
@@ -64,7 +64,7 @@ if not "%BUILD_ERR%"=="0" (
 )
 
 rem 4) Exe baru pertama kali: salin data dari folder proyek kalau di samping exe belum ada
-for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json) do (
+for %%F in (accounts.json rbxdeck_hemat.json rbxdeck_notif.json rbxdeck_session.json rbxdeck_stats.json rbxdeck_ui.json) do (
   if exist "%%F" if not exist "%OUT%\%%F" copy "%%F" "%OUT%\%%F" >nul
 )
 if exist "macros" if not exist "%OUT%\macros" xcopy /e /i /q "macros" "%OUT%\macros" >nul

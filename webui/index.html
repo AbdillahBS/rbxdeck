@@ -65,7 +65,10 @@
         <button class="btn ghost full" data-act="trim"><i class="ic accent">&#xE945;</i>Bersihkan RAM</button>
       </div>
       <button class="btn side-btn" data-act="tray"><i class="ic">&#xE921;</i>Tutup ke Pojok</button>
-      <button class="btn side-btn quit" data-act="quit"><i class="ic">&#xE7E8;</i>Keluar<span class="app-ver" id="appVer"></span></button>
+      <div class="side-row">
+        <button class="btn side-btn quit" data-act="quit"><i class="ic">&#xE7E8;</i>Keluar<span class="app-ver" id="appVer"></span></button>
+        <button class="lang-btn" id="langBtn" title="Switch to English">EN</button>
+      </div>
     </div>
   </aside>
 
@@ -170,6 +173,7 @@
                 <button class="btn text" id="btnAll">Pilih Semua</button>
                 <button class="btn text" id="btnNone">Batal Pilih</button>
                 <button class="btn" data-act="refresh-profiles">Segarkan</button>
+                <button class="btn" data-act="backup" title="Simpan / pulihkan akun untuk pindah laptop">Cadangan</button>
                 <button class="btn" data-act="paste-cookie">Tempel Cookie</button>
                 <button class="btn white" data-act="add-account">+ Tambah Akun</button>
               </div>
@@ -467,6 +471,31 @@
           </div>
 
           <div class="card">
+            <div class="card-head small"><h3>5. Lanjut Setelah Laptop Restart</h3></div>
+            <div class="card-body ult-rows">
+              <div class="urow"><div class="grow"><b>Buka RbxDeck saat Windows menyala &amp; lanjutkan Jaga AFK</b>
+                  <span>Kalau laptop restart sendiri (Windows Update, listrik padam) saat Jaga AFK jalan, akun-akun tadi dimasukkan lagi satu per satu setelah masuk Windows. Kalau RbxDeck kamu tutup sendiri, tidak dilanjutkan.</span></div>
+                <label class="sw"><input type="checkbox" id="rsAuto"><i></i></label></div>
+              <div class="rs-hint" id="rsHint">Supaya jalan tanpa kamu: Pengaturan Windows &gt; Akun &gt; Opsi masuk &gt; nyalakan <b>"Gunakan info masuk saya untuk otomatis menyelesaikan penyiapan perangkat setelah pembaruan"</b>. Listrik padam tetap perlu kamu masuk Windows dulu.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small">
+              <h3>Statistik per Akun</h3>
+              <div class="seg" id="stRange">
+                <button data-d="1">Hari ini</button>
+                <button data-d="7" class="on">7 Hari</button>
+              </div>
+              <button class="btn sm text" id="btnStReset" title="Kosongkan statistik">Kosongkan</button>
+            </div>
+            <div class="card-body">
+              <div class="st-chart" id="stChart"></div>
+              <div class="st-table" id="stTable"></div>
+            </div>
+          </div>
+
+          <div class="card">
             <div class="card-head small">
               <h3>Log Watchdog <span class="small muted" id="afkLogNote"></span></h3>
               <div class="seg" id="afkFilter">
@@ -565,6 +594,7 @@
 <div class="toasts" id="toasts"></div>
 <div class="overlay hidden" id="overlay"><div class="dialog" id="dialog"></div></div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="layar.js"></script>
 <script src="hemat.js"></script>

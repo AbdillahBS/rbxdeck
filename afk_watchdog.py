@@ -229,6 +229,8 @@ class AfkWatchdog:
         self.on_log_callback: Optional[Callable[[str], None]] = None
         # Kabar ke HP (notifier.py): (teks, penting). penting=False = sudah ditangani sendiri.
         self.on_notify: Optional[Callable[[str, bool], None]] = None
+        # Statistik per akun (afk_stats.py): (uid, jenis) jenis = dc / rejoin / fail / hang
+        self.on_stat: Optional[Callable[[str, str], None]] = None
         self._hung_since: Dict[str, float] = {}
         self._net_down_since = 0.0
         self.hang_events = 0
@@ -249,6 +251,13 @@ class AfkWatchdog:
         if self.on_log_callback:
             try:
                 self.on_log_callback(line)
+            except Exception:
+                pass
+
+    def _stat(self, uid: str, kind: str):
+        if self.on_stat:
+            try:
+                self.on_stat(uid, kind)
             except Exception:
                 pass
 
@@ -280,6 +289,26 @@ class AfkWatchdog:
     def stop(self):
         self._stop_event.set()
         self.set_pc_anti_sleep(False)
+
+    def resume_targets(self, targets: dict, first_delay: float = 10.0, gap: float = 20.0) -> list:
+        """
+        Lanjutkan sesi setelah laptop restart: akun dimasukkan lagi lewat antrean masuk-ulang biasa
+        (menunggu internet, satu per satu berjarak `gap` detik). Mengembalikan daftar uid yang diantrekan.
+        """
+        now = time.time()
+        queued = []
+        for i, (uid, target) in enumerate(targets.items()):
+            uid = str(uid)
+            if uid not in self.store.accounts or uid in self.launcher.account_targets:
+                continue
+            # Antrean dulu, baru target: kalau terbalik, loop bisa menganggapnya "Proses Tertutup"
+            self._pending_rejoins[uid] = now + first_delay + len(queued) * gap
+            self.launcher.account_targets[uid] = dict(target)
+            queued.append(uid)
+        if queued:
+            names = ", ".join(f"@{username_of(self, u)}" for u in queued[:6]) + (" ..." if len(queued) > 6 else "")
+            self._log(f"Melanjutkan sesi sebelumnya: {len(queued)} akun dimasukkan lagi satu per satu ({names}).")
+        return queued
 
     def set_stop_after_hours(self, hours: float):
         if hours <= 0:
@@ -642,6 +671,8 @@ class AfkWatchdog:
     def _schedule_rejoin(self, uid: str, username: str, reason: str, delay_sec: int):
         if uid in self._pending_rejoins:
             return
+        if reason != "Restart Bergilir":
+            self._stat(uid, "dc")
 
         now = time.time()
         hist = self._rejoin_history.setdefault(uid, deque())
@@ -678,6 +709,7 @@ class AfkWatchdog:
             if pid and psutil.pid_exists(pid):
                 if self._is_stuck_hung(uid, pid, hung_pids, now):
                     self.hang_events += 1
+                    self._stat(uid, "hang")
                     try:
                         psutil.Process(pid).kill()
                     except psutil.Error:
@@ -700,16 +732,19 @@ class AfkWatchdog:
                 if reason == "CODE_273":
                     self._log(f"@{username} dipakai login di perangkat lain (Kode 273) — tidak dimasukkan ulang.")
                     self._notify(f"⛔ @{username} dipakai login di perangkat lain (kode 273). Tidak dimasukkan ulang.")
+                    self._stat(uid, "dc")
                     self.launcher.account_targets.pop(uid, None)
                     continue
                 if reason == "CODE_267" and not self.rejoin_on_267:
                     self._log(f"@{username} kena Kick (Kode 267) — dilewati.")
                     self._notify(f"⛔ @{username} di-kick oleh game (kode 267). Tidak dimasukkan ulang.")
+                    self._stat(uid, "dc")
                     self.launcher.account_targets.pop(uid, None)
                     continue
                 if reason == "CODE_268" and not self.rejoin_on_268:
                     self._log(f"@{username} kena Kode 268 — dilewati.")
                     self._notify(f"⛔ @{username} kena kode 268. Tidak dimasukkan ulang.")
+                    self._stat(uid, "dc")
                     self.launcher.account_targets.pop(uid, None)
                     continue
 
@@ -783,6 +818,7 @@ class AfkWatchdog:
             self._rejoin_history.setdefault(uid, deque()).append(time.time())
             if ok:
                 self.rejoin_count += 1
+                self._stat(uid, "rejoin")
                 self._log(f"[REJOIN OK] {msg}")
                 self._notify(f"🟢 @{username_of(self, uid)} dimasukkan lagi ke game.", important=False)
                 time.sleep(3.0)
@@ -793,6 +829,7 @@ class AfkWatchdog:
                     self.optimizer.trim_roblox_ram()
             else:
                 self._log(f"[REJOIN GAGAL] {msg}")
+                self._stat(uid, "fail")
                 acc = self.store.accounts.get(uid) or {}
                 if acc.get("login_expired"):
                     # Cookie ditolak: mencoba lagi tidak ada gunanya sampai akun login ulang

@@ -13,7 +13,13 @@ backup*/
 macros/
 rbxdeck_hemat.json
 rbxdeck_notif.json
+rbxdeck_session.json
+rbxdeck_stats.json
+rbxdeck_ui.json
 .rbxdeck_bisu
+
+# File cadangan akun (berisi cookie terkunci kata sandi)
+*.rbxdeck
 
 # File otomatis
 __pycache__/
@@ -33,3 +39,6 @@ _rbxdeck_data_backup/
 # Website download & alat rilis disimpan lokal saja, tidak masuk repo
 website/
 tools/
+
+# Log Roblox tiruan untuk tes (bukan data pribadi)
+!tests/fixtures/*.log

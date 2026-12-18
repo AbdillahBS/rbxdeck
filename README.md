@@ -18,6 +18,7 @@ mengatur semua jendelanya, menghemat beban laptop, dan menjaganya tetap di dalam
 - [Download dan pasang (pengguna)](#download-dan-pasang-pengguna)
 - [Cara pakai singkat](#cara-pakai-singkat)
 - [Jaga AFK](#jaga-afk)
+- [Cadangan akun (pindah laptop)](#cadangan-akun-pindah-laptop)
 - [Tombol pintas, auto klik dan macro](#tombol-pintas)
 - [Pembaruan aplikasi](#pembaruan-aplikasi)
 - [Menjalankan dari kode sumber](#menjalankan-dari-kode-sumber)
@@ -38,6 +39,10 @@ mengatur semua jendelanya, menghemat beban laptop, dan menjaganya tetap di dalam
 - **Jaga AFK**: anti-kick idle, masuk ulang otomatis saat terputus, gagal masuk server atau Roblox macet,
   restart berkala.
 - **Kabar ke HP**: pesan ke Discord kalau ada akun yang perlu dicek, plus ringkasan rutin.
+- **Lanjut setelah restart**: laptop restart sendiri saat AFK? RbxDeck terbuka lagi dan memasukkan akun-akun tadi.
+- **Statistik per akun**: lama online, putus, masuk lagi dan macet per hari (7 hari).
+- **Cadangan akun**: pindahkan akun, catatan, favorit dan tim ke laptop lain lewat 1 file berkata sandi.
+- **Bahasa Indonesia / English**: tombol EN / ID di pojok kiri bawah.
 - **Otomasi**: auto klik, gerak barengan, sentil berkala (akun lain digilir tiap sekian detik),
   rekam dan putar macro.
 - **Update sekali klik**: aplikasi memberi tahu kalau ada versi baru, lalu bisa memasangnya sendiri.
@@ -102,6 +107,42 @@ jadi satu pesan, dan pesan yang tertunda karena internet putus dikirim setelah k
 
 Link webhook disimpan di `rbxdeck_notif.json` di samping aplikasi. Siapa pun yang punya link itu bisa
 mengirim pesan ke channel kamu, jadi jangan dibagikan. Kalau bocor, hapus webhook-nya di Discord dan buat baru.
+
+### Lanjut setelah laptop restart
+
+Nyalakan **Jaga AFK → 5. Lanjut Setelah Laptop Restart**. RbxDeck lalu didaftarkan ke startup Windows
+(`HKCU\...\Run`, tanpa hak admin) dan mencatat akun yang sedang dijaga ke `rbxdeck_session.json` tiap menit.
+
+- Laptop restart / mati sendiri saat Jaga AFK jalan: setelah masuk Windows, RbxDeck terbuka sendiri, menunggu
+  internet, lalu memasukkan akun-akun tadi ke game yang sama satu per satu (jarak 20 detik), menyalakan Jaga AFK
+  dengan setelan yang sama, dan mengabari ke HP.
+- RbxDeck ditutup lewat tombol Keluar / X / tray: dianggap selesai, tidak dilanjutkan.
+- Tidak ada yang perlu dilanjutkan: RbxDeck yang dibuka Windows langsung menutup diri tanpa tampil.
+- Sesi yang lebih tua dari 12 jam, atau kalau Roblox sudah jalan, tidak dilanjutkan.
+- Dibuka manual setelah tertutup paksa: RbxDeck bertanya dulu mau melanjutkan atau tidak.
+
+Supaya jalan tanpa kamu setelah Windows Update, nyalakan *Pengaturan → Akun → Opsi masuk → Gunakan info masuk saya
+untuk otomatis menyelesaikan penyiapan perangkat setelah pembaruan*. Setelah listrik padam, kamu tetap perlu masuk
+Windows sendiri.
+
+### Statistik per akun
+
+Kartu **Statistik per Akun** di halaman Jaga AFK menghitung lama online, berapa kali putus, berhasil masuk lagi,
+gagal masuk lagi dan Roblox macet, untuk hari ini atau 7 hari terakhir (disimpan di `rbxdeck_stats.json`).
+
+## Cadangan akun (pindah laptop)
+
+Cookie di `accounts.json` terkunci ke akun Windows yang sekarang, jadi menyalin file itu ke laptop lain tidak
+berguna. Pakai tombol **Cadangan** di daftar akun:
+
+1. **Simpan cadangan**: isi kata sandi (minimal 6 karakter), pilih tempat simpan. Hasilnya satu file `.rbxdeck`
+   berisi semua akun, catatan, label, Akun Utama, favorit dan tim, dikunci dengan kata sandi itu
+   (scrypt + AES-256-GCM).
+2. Di laptop baru: buka RbxDeck → **Cadangan → Pulihkan dari file**, pilih file-nya, masukkan kata sandi.
+
+Akun yang sudah ada dan masih bisa dipakai tidak ditimpa; akun yang cookie-nya rusak atau perlu login ulang
+diganti dari cadangan. Cookie dari cadangan langsung dicek ke Roblox, dan yang sudah kedaluwarsa ditandai
+**Perlu login ulang**. Siapa pun yang punya file ini **dan** tahu kata sandinya bisa memakai akunmu: simpan baik-baik.
 
 <a id="tombol-pintas"></a>
 ## Tombol pintas, auto klik dan macro
@@ -168,6 +209,16 @@ python web_main.py
 Atau dobel klik `Jalankan RbxDeck.bat` (tanpa jendela terminal).
 Jalankan dari dalam folder proyek: `accounts.json` dan file data lain dibuat di folder tempat perintah dijalankan.
 
+### Tes
+
+```bash
+python -m unittest discover -s tests -t . -v
+```
+
+Tes memakai akun, log Roblox, server dan jendela tiruan: tidak ada Roblox yang dibuka, `accounts.json` asli tidak
+disentuh, dan tidak ada yang dikirim ke internet. Tes yang sama dijalankan GitHub Actions setiap push
+(lihat `.github/workflows/tests.yml`). Tes tampilan bahasa Inggris butuh Node.js.
+
 ## Membuat exe
 
 1. Pasang PyInstaller sekali: `python -m pip install pyinstaller`
@@ -209,12 +260,18 @@ rbxdeck/
 | `afk_watchdog.py` | Jaga AFK: anti-kick, deteksi putus dari log Roblox & Roblox macet, masuk ulang, pindah server, restart berkala |
 | `notifier.py` | Kabar ke HP lewat webhook Discord (digabung, disimpan saat offline, ringkasan rutin) |
 | `updater.py` | Update sekali klik: download, cek SHA-256, pasang, kembalikan versi lama kalau gagal |
+| `session_resume.py` | Lanjut setelah laptop restart: catatan sesi Jaga AFK & daftar startup Windows |
+| `account_backup.py` | Cadangan akun berkata sandi untuk pindah laptop |
+| `afk_stats.py` | Statistik per akun: online, putus, masuk lagi, macet (7 hari) |
 | `optimizer.py` | Mode Hemat: FPS, CPU, RAM, pendingin, VGA |
 | `audio_sessions.py` | Bisukan Roblox lewat Volume Mixer Windows |
 | `web_login.py` | Jendela login resmi Roblox |
+| `webui/i18n.js` | Tampilan bahasa Inggris (kamus + pola untuk teks yang berisi angka / nama) |
+| `tests/` | Tes otomatis (`unittest`) |
 
 Data pribadi yang dibuat saat aplikasi dipakai (`accounts.json`, `macros/`, `rbxdeck_hemat.json`,
-`rbxdeck_notif.json`, `romanager.log`) tidak ada di repo ini dan sudah masuk `.gitignore`.
+`rbxdeck_notif.json`, `rbxdeck_session.json`, `rbxdeck_stats.json`, `rbxdeck_ui.json`, `romanager.log`, file
+cadangan `*.rbxdeck`) tidak ada di repo ini dan sudah masuk `.gitignore`.
 
 ## Keamanan data
 
@@ -231,6 +288,8 @@ Data pribadi yang dibuat saat aplikasi dipakai (`accounts.json`, `macros/`, `rbx
 - Power plan Windows (maksimum prosesor) saat Mode Dingin, dikembalikan saat aplikasi ditutup.
 - Pilihan kartu grafis Roblox di registry.
 - Pagefile Windows, hanya jika tombol perluas ditekan (perlu izin admin dan restart).
+- Daftar startup Windows (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, nilai `RbxDeck`), hanya jika
+  "Lanjut Setelah Laptop Restart" dinyalakan. Dimatikan lagi lewat saklar yang sama.
 
 ## Keterbatasan
 
@@ -244,6 +303,8 @@ Data pribadi yang dibuat saat aplikasi dipakai (`accounts.json`, `macros/`, `rbx
 - Pindah ke server lain saat server mati memakai daftar server publik Roblox, yang dibatasi sekitar
   3 permintaan per menit. Kalau sedang dibatasi, akun dimasukkan ke server publik biasa.
 - Kalau Roblox meminta verifikasi keamanan, selesaikan sendiri; aplikasi hanya memberi tahu.
+- Tampilan bahasa Inggris menerjemahkan semua menu & tombol, tapi sebagian pesan log yang jarang muncul masih
+  berbahasa Indonesia, begitu juga pesan Kabar ke HP (Discord).
 
 ## Kontak
 

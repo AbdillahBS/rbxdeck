@@ -37,12 +37,15 @@ import win32process
 import winreg
 from PIL import Image, ImageDraw
 
+from afk_stats import STATS_FILE, AfkStats
 from afk_watchdog import AfkWatchdog
 from app_version import DOWNLOAD_PAGE_URL, UPDATE_INFO_URL, VERSION as APP_VERSION, is_newer
 from core_launcher import AccountStore, MultiInstanceManager, RobloxLauncher
 from input_automation import KEY_MAP, InputAutomationManager
 from notifier import DiscordNotifier
 import updater
+import session_resume
+from session_resume import AUTOSTART_ARG, SESSION_FILE, SessionKeeper, windows_shutting_down
 from optimizer import SystemOptimizer
 from window_manager import RobloxWindowManager
 
@@ -264,6 +267,11 @@ class WebApi:
         self._update_info = None    # isi info.json lengkap (file & sha256) untuk update sekali klik
         self._update_busy = False
         self._boot_notice = None    # pesan hasil update, ditampilkan sekali saat halaman siap
+        self._session = SessionKeeper(str(self._dir / SESSION_FILE))
+        self._session_hold = False  # sesi lama belum dijawab (lanjutkan / tidak): jangan ditimpa dulu
+        self._resume_offer = None   # sesi lama yang ditawarkan untuk dilanjutkan (dibuka manual)
+        self._resume_pending = None
+        self._stats = AfkStats(str(self._dir / STATS_FILE))
 
     # ------------------------------------------------------------------
     # MULAI & SELESAI
@@ -293,9 +301,11 @@ class WebApi:
         self._notifier = DiscordNotifier(user_agent=f"RbxDeck/{APP_VERSION}")
         self._notifier.summary_provider = self._afk_summary
         self._wd.on_notify = self._notifier.notify
+        self._wd.on_stat = self._stats.add
         if self._notifier.enabled:
             self._notifier.start()
         self._wd.start()
+        self._check_resume()   # sebelum status worker mulai mencatat sesi baru
         self._opt.apply_cleanup_prefs()   # Bersihkan RAM & Hapus Sampah otomatis (diingat antar sesi)
         self._start_join_checker()
         self._start_status_worker()
@@ -317,6 +327,8 @@ class WebApi:
         self._cctv.clear()
         if not self._started:
             return
+        self._end_session()
+        self._stats.save()
         self._notify_closing()
         for fn in (self._inp.stop_hotkeys, self._wd.stop, self._opt.restore_all_on_exit,
                    self._win.stop_hotkey_listener, self._mutex.disable):
@@ -332,8 +344,13 @@ class WebApi:
             return
         if not self._launcher.account_targets:
             return
-        t = threading.Thread(target=n.send_now, args=("⏹️ RbxDeck ditutup. Akun tidak dijaga lagi sampai RbxDeck dibuka.",),
-                             daemon=True)
+        text = "⏹️ RbxDeck ditutup. Akun tidak dijaga lagi sampai RbxDeck dibuka."
+        if windows_shutting_down():
+            text = ("💻 Laptop dimatikan / restart. "
+                    + ("Jaga AFK lanjut otomatis setelah laptop menyala & masuk Windows lagi."
+                       if session_resume.get_autostart()["on"] else
+                       "Akun tidak dijaga sampai RbxDeck dibuka lagi."))
+        t = threading.Thread(target=n.send_now, args=(text,), daemon=True)
         t.start()
         t.join(4)   # jangan menahan penutupan aplikasi lama-lama
 
@@ -608,6 +625,7 @@ class WebApi:
             "app_version": APP_VERSION,
             "update": self._update,
             "notice": self._take_boot_notice(),
+            "resume_offer": self._resume_offer,
             "client_count": len(self._launcher.find_roblox_executables()),
             "client_path": self._launcher.custom_exe_path or "",
             "hemat_badge": hemat_badge(self._opt.active_fps_key, self._opt.ultimate_active),
@@ -661,12 +679,15 @@ class WebApi:
                     # PID akun yang sudah mati dilepas, supaya tanda hijau kartu akun hilang
                     for uid in list(self._launcher.active_pids):
                         self._launcher.is_account_running(uid)
+                    self._stats.tick(list(self._launcher.active_pids))
+                    self._stats.maybe_save()
                     mem = self._opt.get_memory_stats()
                     self._mem = mem
                     self._queue_hemat_policy(mem.get("roblox_procs", []))
                     self._reassert_irit()
                 except Exception:
                     pass
+                self._save_session()
                 interval = 2.0 if self._ui_visible else 5.0
                 if self._status_wake.wait(max(0.3, interval - (time.perf_counter() - t0))):
                     self._status_wake.clear()
@@ -870,6 +891,70 @@ class WebApi:
                 return f.read().strip()
         except OSError:
             return ""
+
+    # ---------- Cadangan akun (pindah laptop / install ulang) ----------
+    _BACKUP_TYPES = ("Cadangan RbxDeck (*.rbxdeck)", "Semua file (*.*)")
+
+    def backup_accounts(self, password: str) -> dict:
+        import account_backup as ab
+        if len(password or "") < ab.MIN_PASSWORD:
+            return {"ok": False, "msg": f"Kata sandi minimal {ab.MIN_PASSWORD} karakter."}
+        if not self._store.accounts:
+            return {"ok": False, "msg": "Belum ada akun untuk dicadangkan."}
+        res = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=ab.default_filename(),
+                                              file_types=self._BACKUP_TYPES)
+        if not res:
+            return {"ok": False, "cancel": True}
+        path = res[0] if isinstance(res, (list, tuple)) else str(res)
+        if not path.lower().endswith(ab.EXT):
+            path += ab.EXT
+        try:
+            ok, msg, n = ab.export_backup(self._store, path, password, APP_VERSION)
+        except Exception as e:
+            ok, msg, n = False, f"Gagal menyimpan cadangan: {e}", 0
+        self._add_log("OK" if ok else "ERROR", "Sistem", f"Cadangan akun: {msg}" + (f" ({Path(path).name})" if ok else ""))
+        return {"ok": ok, "msg": msg, "count": n, "path": path if ok else ""}
+
+    def pick_backup_file(self) -> str:
+        res = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=self._BACKUP_TYPES)
+        if not res:
+            return ""
+        return res[0] if isinstance(res, (list, tuple)) else str(res)
+
+    def restore_accounts(self, path: str, password: str) -> dict:
+        import account_backup as ab
+        if not path:
+            return {"ok": False, "msg": "Pilih file cadangan dulu."}
+        ok, payload = ab.read_backup(path, password or "")
+        if not ok:
+            return {"ok": False, "msg": payload}
+        try:
+            r = ab.import_payload(self._store, payload)
+        except Exception as e:
+            return {"ok": False, "msg": f"Gagal memulihkan: {e}"}
+        msg = ab.summary_text(r)
+        self._add_log("OK", "Sistem", f"Pulihkan cadangan akun: {msg}")
+        self._bump()
+        if r["restored"]:
+            threading.Thread(target=self._check_restored_cookies, args=(r["restored"],), daemon=True).start()
+        return {"ok": True, "msg": msg, **{k: v for k, v in r.items() if k != "restored"}}
+
+    def _check_restored_cookies(self, uids: list):
+        """Cookie dari cadangan bisa saja sudah kedaluwarsa: tandai yang perlu login ulang + lengkapi profilnya."""
+        bad = []
+        for uid in uids:
+            if self._closing:
+                return
+            ok = self._store.check_cookie(uid)
+            if ok is False:
+                self._store.set_login_expired(uid, True)
+                bad.append((self._store.accounts.get(uid) or {}).get("username", uid))
+            time.sleep(0.4)
+        if bad:
+            names = ", ".join("@" + n for n in bad[:5])
+            self._toast("Cadangan dipulihkan", f"Cookie {names} sudah kedaluwarsa. Tambahkan lagi akun itu lewat login.",
+                        "warn", 9000)
+        self._bump()
 
     def get_account_note(self, uid: str) -> str:
         return self._store.get_note(uid)
@@ -1691,6 +1776,141 @@ class WebApi:
     def test_antikick(self) -> int:
         return int(self._wd.perform_anti_kick_now() or 0)
 
+    # ---------- Lanjut setelah laptop restart ----------
+    def _afk_settings(self) -> dict:
+        wd = self._wd
+        return {"auto_rejoin": bool(wd.auto_rejoin_enabled), "fallback": bool(wd.fallback_public_on_full),
+                "r267": bool(wd.rejoin_on_267), "r268": bool(wd.rejoin_on_268), "delay": int(wd.rejoin_delay_sec),
+                "anti_kick": bool(wd.anti_kick_enabled), "ak_min": int(wd.anti_kick_interval_sec // 60),
+                "ak_mode": wd.anti_kick_mode, "rolling": float(wd.rolling_restart_hours)}
+
+    def _save_session(self, force: bool = False):
+        if not self._started or self._session_hold or self._closing and not force:
+            return
+        try:
+            self._session.save(self._afk_settings(), dict(self._launcher.account_targets), self._wave, force=force)
+        except Exception:
+            pass
+
+    def _end_session(self):
+        """Ditutup pengguna = sesi selesai. Windows mati / restart = sesi boleh dilanjutkan nanti."""
+        if self._session_hold:
+            return   # sesi lama belum dijawab: biarkan apa adanya
+        if windows_shutting_down():
+            self._save_session(force=True)
+        else:
+            self._session.mark_ended()
+
+    def _check_resume(self):
+        sess = self._session.resumable(self._roblox_count(), accounts=self._store.accounts)
+        if not sess:
+            return
+        if AUTOSTART_ARG in sys.argv:
+            self._resume_session(sess, auto=True)
+            return
+        # Dibuka manual: tanyakan dulu di halaman (sesi lama jangan ditimpa sebelum dijawab)
+        self._session_hold = True
+        self._resume_pending = sess
+        names = [f"@{(self._store.accounts.get(u) or {}).get('username', u)}" for u in sess["targets"]]
+        self._resume_offer = {"count": len(names), "names": names[:8], "age_min": sess.get("age_min", 0)}
+
+    def resume_answer(self, yes: bool) -> dict:
+        sess, self._resume_pending, self._resume_offer = self._resume_pending, None, None
+        self._session_hold = False
+        if not sess:
+            return {"ok": False, "count": 0}
+        if not yes:
+            self._session.mark_ended()
+            self._add_log("INFO", "AFK", "Sesi Jaga AFK sebelumnya tidak dilanjutkan.")
+            return {"ok": True, "count": 0}
+        if self._roblox_count():
+            return {"ok": False, "count": 0, "msg": "Sudah ada Roblox yang jalan, sesi lama tidak dilanjutkan."}
+        return {"ok": True, "count": self._resume_session(sess, auto=False)}
+
+    def _resume_session(self, sess: dict, auto: bool) -> int:
+        self.set_afk(sess.get("afk") or {})
+        if sess.get("wave"):
+            try:
+                self.set_wave(sess["wave"])
+            except (TypeError, ValueError):
+                pass
+        queued = self._wd.resume_targets(sess.get("targets") or {}, first_delay=45.0 if auto else 8.0, gap=20.0)
+        if not queued:
+            return 0
+        self._save_session(force=True)
+        why = "Laptop sempat mati / restart" if auto else "RbxDeck sempat tertutup"
+        mins = sess.get("age_min", 0)
+        ago = f" ({mins} menit lalu)" if mins >= 2 else ""
+        if self._notifier:
+            self._notifier.notify(f"🔁 {why}{ago}. Jaga AFK dilanjutkan: {len(queued)} akun dimasukkan lagi satu per satu.")
+        if auto and not self._boot_notice:
+            self._boot_notice = {"title": "Jaga AFK dilanjutkan",
+                                 "msg": f"{why}{ago}. {len(queued)} akun dimasukkan lagi satu per satu.", "type": "ok"}
+        threading.Thread(target=self._after_resume, args=(queued,), daemon=True, name="rbxdeck-resume").start()
+        return len(queued)
+
+    def _after_resume(self, uids: list):
+        """Setelah semua akun lanjutan masuk: tata jendela seperti peluncuran biasa (Kecilkan AFK / Grid)."""
+        deadline = time.time() + 15 * 60
+        while not self._closing and time.time() < deadline:
+            left = [u for u in uids if u in self._launcher.account_targets and not self._launcher.active_pids.get(u)]
+            if not left:
+                break
+            time.sleep(5)
+        if self._closing:
+            return
+        time.sleep(4)
+        try:
+            self._win.rename_all_windows()
+            action = self._wave.get("action")
+            if action == "Kecilkan AFK":
+                self._win.apply_preset_layout("tiny")
+            elif action == "Susun Grid":
+                self._win.arrange_grid()
+            self._opt.trim_roblox_ram()
+        except Exception:
+            pass
+        self._bump()
+
+    def get_stats(self, days: int = 7) -> dict:
+        names = {uid: a.get("username", uid) for uid, a in self._store.accounts.items()}
+        return self._stats.report(names, int(days or 7))
+
+    def reset_stats(self) -> dict:
+        self._stats.reset()
+        self._add_log("INFO", "AFK", "Statistik Jaga AFK dikosongkan.")
+        return self.get_stats()
+
+    # ---------- Bahasa tampilan ----------
+    UI_PREFS = "rbxdeck_ui.json"
+
+    def get_lang(self) -> str:
+        try:
+            with open(self._dir / self.UI_PREFS, "r", encoding="utf-8") as f:
+                lang = json.load(f).get("lang", "id")
+        except (OSError, ValueError, AttributeError):
+            lang = "id"
+        return lang if lang in ("id", "en") else "id"
+
+    def set_lang(self, lang: str) -> str:
+        lang = lang if lang in ("id", "en") else "id"
+        try:
+            with open(self._dir / self.UI_PREFS, "w", encoding="utf-8") as f:
+                json.dump({"lang": lang}, f)
+        except OSError:
+            pass
+        return lang
+
+    def get_resume(self) -> dict:
+        a = session_resume.get_autostart()
+        return {"autostart": a["on"], "other": a["other"]}
+
+    def set_autostart(self, on: bool) -> dict:
+        r = session_resume.set_autostart(bool(on))
+        self._add_log("INFO", "Sistem", "RbxDeck " + ("ikut dibuka saat Windows menyala." if r.get("on") else
+                                                     "tidak lagi dibuka saat Windows menyala."))
+        return {"ok": r["ok"], "msg": r["msg"], "autostart": r["on"], "other": r["other"]}
+
     # ---------- Kabar ke HP (Discord) ----------
     def _afk_summary(self):
         wd = self._wd
@@ -1918,6 +2138,9 @@ def main():
         sys.exit(0)
     os.chdir(HERE)  # accounts.json, macros\, romanager.log & rbxdeck_hemat.json dibaca dari folder ini
     if _already_running():
+        return
+    if AUTOSTART_ARG in sys.argv and not SessionKeeper(str(HERE / SESSION_FILE)).resumable(WebApi._roblox_count()):
+        # Dibuka Windows saat menyala, tapi tidak ada Jaga AFK yang terputus: tidak perlu tampil
         return
     try:
         # Taskbar mengelompokkan RbxDeck sebagai aplikasi sendiri (bukan di bawah ikon Python) + logonya
