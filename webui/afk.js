@@ -35,7 +35,7 @@
     $("#afRejoinSub").textContent = `${d.rejoin_count} masuk ulang${d.rejoin_fail ? ` · ${d.rejoin_fail} gagal` : ""}`;
     $("#afRejoinSub").style.color = d.rejoin_fail ? "#fb7185" : "";
     $("#afDc").textContent = `${d.disconnects} kejadian`;
-    $("#afDcSub").textContent = "Error 277 / 268 / DC";
+    $("#afDcSub").textContent = d.hang_count ? `DC / error · ${d.hang_count}x Roblox macet` : "Error 277 / 268 / DC";
     $("#afKick").textContent = d.anti_kick ? "AKTIF" : "MATI";
     $("#afKick").className = d.anti_kick ? "green" : "";
     $("#afKickSub").textContent = `${d.antikick_count} gerakan${d.antikick_last ? ` · terakhir ${d.antikick_last}` : ""}`;
@@ -54,9 +54,40 @@
     renderLog();
   }
 
+  // ---------- Kabar ke HP (Discord) ----------
+  function renderNotif(n) {
+    if (!n) return;
+    const url = $("#ntUrl");
+    if (url !== document.activeElement) url.value = n.url || "";
+    $$("[data-nt]").forEach(el => {
+      if (el === document.activeElement && el.tagName === "SELECT") return;
+      const v = n[el.dataset.nt];
+      if (el.type === "checkbox") el.checked = !!v;
+      else el.value = String(v || 0);
+    });
+    const st = $("#ntStatus");
+    st.className = "nt-status" + (n.last_error ? " err" : n.enabled ? " on" : "");
+    st.textContent = n.last_error
+      ? n.last_error
+      : n.enabled
+        ? `Aktif${n.last_sent ? ` · pesan terakhir terkirim ${n.last_sent}` : ""}${n.pending ? ` · ${n.pending} kabar menunggu dikirim` : ""}`
+        : (n.url ? "Mati. Nyalakan saklar \"Kirim kabar ke HP\" di atas." : "Belum diatur.");
+  }
+
+  async function saveNotif(opts) {
+    const r = await call("set_notif", opts);
+    if (!r) return;
+    if (!r.ok) toast("Kabar ke HP", r.msg, "error", 6000);
+    renderNotif(r);
+    return r;
+  }
+
   async function load() {
     if (!A.active || document.hidden) return;
-    try { render(await api().get_afk()); } catch (e) { /* jendela sedang ditutup */ }
+    try {
+      render(await api().get_afk());
+      renderNotif(await api().get_notif());
+    } catch (e) { /* jendela sedang ditutup */ }
   }
 
   pageHooks.afk = {
@@ -87,6 +118,35 @@
         const n = await call("test_antikick");
         toast("Tes Anti-Kick", n ? `Gerakan Anti-Kick dikirim ke ${n} akun.` : "Belum ada jendela Roblox yang bisa digerakkan.", n ? "ok" : "info");
         load();
+      };
+      $("#ntUrl").addEventListener("change", e => saveNotif({ url: e.target.value.trim() }));
+      $("#btnNtShow").onclick = () => {
+        const u = $("#ntUrl");
+        u.type = u.type === "password" ? "text" : "password";
+        $("#btnNtShow").textContent = u.type === "password" ? "Lihat" : "Sembunyikan";
+      };
+      $$("[data-nt]").forEach(el => el.addEventListener("change", () => {
+        saveNotif({ [el.dataset.nt]: el.type === "checkbox" ? el.checked : +el.value });
+      }));
+      $("#btnNtTest").onclick = async () => {
+        const btn = $("#btnNtTest");
+        btn.disabled = true;
+        btn.textContent = "Mengirim...";
+        try {
+          const r = await call("test_notif", $("#ntUrl").value.trim());
+          if (!r) return;
+          renderNotif(r);
+          if (!r.ok) { toast("Tes notifikasi", r.msg, "error", 7000); return; }
+          if (!r.enabled) {
+            await saveNotif({ enabled: true });
+            toast("Tes notifikasi", `${r.msg} Kabar ke HP sekarang menyala.`, "ok", 6000);
+          } else {
+            toast("Tes notifikasi", r.msg, "ok", 5000);
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Kirim Tes";
+        }
       };
       $("#btnStopApply").onclick = async () => {
         const d = await call("set_stop_hours", +$("#stopHours").value);

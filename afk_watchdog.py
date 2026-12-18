@@ -13,6 +13,7 @@ from typing import Callable, Deque, Dict, Optional
 import psutil
 import requests
 import win32gui
+import win32process
 
 ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
 
@@ -142,6 +143,11 @@ class DisplayWatch:
         return self.ok and self.state == 0
 
 
+def username_of(wd, uid: str) -> str:
+    acc = wd.store.accounts.get(uid) if wd.store else None
+    return acc["username"] if acc else uid
+
+
 class AfkWatchdog:
     """Penjaga AFK 24 Jam: Auto-Rejoin, Fallback Server Penuh, Anti-Kick & Restart Bergilir."""
 
@@ -174,6 +180,8 @@ class AfkWatchdog:
     JOIN_STUCK_SEC = 120        # "Joining game" tanpa "Connection accepted" selama ini = macet
     READ_CHUNK = 4 * 1024 * 1024
     MAX_REJOIN_DELAY_SEC = 300
+    HANG_SEC = 120              # jendela Roblox "Not Responding" terus-menerus selama ini = macet
+    NET_DOWN_NOTIFY_SEC = 120   # internet putus selama ini baru dikabarkan ke HP
 
     def __init__(self, store, launcher, win_mgr, optimizer=None):
         self.store = store
@@ -218,6 +226,11 @@ class AfkWatchdog:
         self._pending_rejoins: Dict[str, float] = {}
         self.activity_logs: Deque[str] = deque(maxlen=120)
         self.on_log_callback: Optional[Callable[[str], None]] = None
+        # Kabar ke HP (notifier.py): (teks, penting). penting=False = sudah ditangani sendiri.
+        self.on_notify: Optional[Callable[[str, bool], None]] = None
+        self._hung_since: Dict[str, float] = {}
+        self._net_down_since = 0.0
+        self.hang_events = 0
 
         self._last_anti_kick_ts = 0.0
         self._last_log_cleanup_ts = 0.0
@@ -233,6 +246,13 @@ class AfkWatchdog:
         if self.on_log_callback:
             try:
                 self.on_log_callback(line)
+            except Exception:
+                pass
+
+    def _notify(self, text: str, important: bool = True):
+        if self.on_notify:
+            try:
+                self.on_notify(text, important)
             except Exception:
                 pass
 
@@ -529,6 +549,7 @@ class AfkWatchdog:
             "CODE_769": "kode 769, gagal menyambung ulang",
             "GameShutdown": "server ditutup",
             "GameFull": "server penuh",
+            "HANG": "Roblox macet (Not Responding)",
         }
         if reason in labels:
             return labels[reason]
@@ -629,15 +650,21 @@ class AfkWatchdog:
                 f"@{username} melewati batas {self.max_rejoins_per_hour}x rejoin/jam. "
                 f"Auto-Rejoin untuk akun ini dihentikan (buka manual jika perlu)."
             )
+            self._notify(f"⛔ @{username} sudah {self.max_rejoins_per_hour}x masuk ulang dalam 1 jam. "
+                         f"Akun ini berhenti dijaga, buka manual kalau perlu.")
             self.launcher.forget_account(uid)
             return
 
         self.disconnect_events += 1
         self._pending_rejoins[uid] = now + delay_sec
         self._log(f"@{username} putus ({self._reason_label(reason)}). Masuk ulang dalam {delay_sec} detik...")
+        if reason != "Restart Bergilir":
+            self._notify(f"🟠 @{username} putus ({self._reason_label(reason)}). Masuk ulang dalam {delay_sec} detik.",
+                         important=False)
 
     def _check_disconnects_and_rejoin(self):
         now = time.time()
+        hung_pids = self._hung_roblox_pids()
 
         for uid, target_info in list(self.launcher.account_targets.items()):
             acc = self.store.accounts.get(uid)
@@ -645,6 +672,16 @@ class AfkWatchdog:
             pid = self.launcher.active_pids.get(uid)
 
             if pid and psutil.pid_exists(pid):
+                if self._is_stuck_hung(uid, pid, hung_pids, now):
+                    self.hang_events += 1
+                    try:
+                        psutil.Process(pid).kill()
+                    except psutil.Error:
+                        pass
+                    self._forget_pid_log(pid)
+                    self.launcher.active_pids.pop(uid, None)
+                    self._schedule_rejoin(uid, username, "HANG", self._next_delay(uid))
+                    continue
                 log_path = self._map_pid_to_log_file(pid)
                 if not log_path:
                     continue
@@ -658,14 +695,17 @@ class AfkWatchdog:
 
                 if reason == "CODE_273":
                     self._log(f"@{username} dipakai login di perangkat lain (Kode 273) — tidak dimasukkan ulang.")
+                    self._notify(f"⛔ @{username} dipakai login di perangkat lain (kode 273). Tidak dimasukkan ulang.")
                     self.launcher.account_targets.pop(uid, None)
                     continue
                 if reason == "CODE_267" and not self.rejoin_on_267:
                     self._log(f"@{username} kena Kick (Kode 267) — dilewati.")
+                    self._notify(f"⛔ @{username} di-kick oleh game (kode 267). Tidak dimasukkan ulang.")
                     self.launcher.account_targets.pop(uid, None)
                     continue
                 if reason == "CODE_268" and not self.rejoin_on_268:
                     self._log(f"@{username} kena Kode 268 — dilewati.")
+                    self._notify(f"⛔ @{username} kena kode 268. Tidak dimasukkan ulang.")
                     self.launcher.account_targets.pop(uid, None)
                     continue
 
@@ -690,6 +730,7 @@ class AfkWatchdog:
                 self.launcher.active_pids.pop(uid, None)
                 self._schedule_rejoin(uid, username, reason, wait_sec)
             else:
+                self._hung_since.pop(uid, None)
                 if uid not in self._pending_rejoins and uid not in getattr(self.launcher, "_launching", ()):
                     self._forget_pid_log(pid)
                     self.launcher.active_pids.pop(uid, None)
@@ -708,11 +749,17 @@ class AfkWatchdog:
                 self._pending_rejoins[uid] = now + 30
                 if not self._net_wait_logged:
                     self._net_wait_logged = True
+                    self._net_down_since = now
                     self._log("Internet / Roblox belum bisa dihubungi. Masuk ulang ditunda sampai koneksi kembali...")
                 continue
             if self._net_wait_logged:
                 self._net_wait_logged = False
                 self._log("Koneksi kembali, melanjutkan masuk ulang.")
+                down = now - self._net_down_since if self._net_down_since else 0
+                self._net_down_since = 0.0
+                if down >= self.NET_DOWN_NOTIFY_SEC:
+                    self._notify(f"🌐 Internet / Roblox sempat tidak bisa dihubungi {int(down // 60)} menit. "
+                                 f"Sudah tersambung lagi, akun dimasukkan ulang.")
 
             launch_target = self._rejoin_target(uid, target_info)
             if launch_target is None:
@@ -733,6 +780,7 @@ class AfkWatchdog:
             if ok:
                 self.rejoin_count += 1
                 self._log(f"[REJOIN OK] {msg}")
+                self._notify(f"🟢 @{username_of(self, uid)} dimasukkan lagi ke game.", important=False)
                 time.sleep(3.0)
                 self.win_mgr.rename_all_windows()
                 if self.optimizer:
@@ -741,6 +789,42 @@ class AfkWatchdog:
                     self.optimizer.trim_roblox_ram()
             else:
                 self._log(f"[REJOIN GAGAL] {msg}")
+                self._notify(f"🔴 @{username_of(self, uid)} gagal dimasukkan ulang: {msg}")
+
+    def _hung_roblox_pids(self) -> set:
+        """PID Roblox yang dijaga dan jendelanya sedang "Not Responding" menurut Windows."""
+        watched = {p for p in self.launcher.active_pids.values() if p}
+        hung = set()
+        if not watched:
+            return hung
+
+        def cb(hwnd, _):
+            try:
+                if win32gui.GetClassName(hwnd) != "WINDOWSCLIENT":
+                    return True
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if pid in watched and self._user32.IsHungAppWindow(hwnd):
+                    hung.add(pid)
+            except Exception:
+                pass
+            return True
+
+        try:
+            win32gui.EnumWindows(cb, None)
+        except Exception:
+            pass
+        return hung
+
+    def _is_stuck_hung(self, uid: str, pid: int, hung_pids: set, now: float) -> bool:
+        """True kalau jendela akun ini sudah macet terus-menerus selama HANG_SEC."""
+        if pid not in hung_pids:
+            self._hung_since.pop(uid, None)
+            return False
+        first = self._hung_since.setdefault(uid, now)
+        if now - first < self.HANG_SEC:
+            return False
+        self._hung_since.pop(uid, None)
+        return True
 
     def _prune_dead_targets(self):
         """
@@ -789,6 +873,7 @@ class AfkWatchdog:
 
             if self.schedule_stop_at and datetime.now() >= self.schedule_stop_at:
                 self._log("Waktu jadwal berhenti tercapai. Menutup semua jendela Roblox...")
+                self._notify("⏹️ Jadwal berhenti tercapai. Semua Roblox ditutup dan Jaga AFK dimatikan.")
                 self.auto_rejoin_enabled = False
                 self.anti_kick_enabled = False
                 self.schedule_stop_at = None

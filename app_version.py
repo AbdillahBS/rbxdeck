@@ -10,13 +10,24 @@ Cara merilis versi baru:
 3. Upload ulang folder website ke Vercel. Semua pengguna versi lama akan mendapat pemberitahuan.
 """
 
-VERSION = "1.1.1"
+VERSION = "1.2"
 
 UPDATE_INFO_URL = "https://rbxdeck.vercel.app/download/info.json"
 DOWNLOAD_PAGE_URL = "https://rbxdeck.vercel.app/#download"
 
 # Terbaru di atas. Tulis dengan bahasa pengguna, bukan bahasa programmer.
 CHANGELOG = [
+    {
+        "version": "1.2",
+        "date": "2026-12-18",
+        "notes": [
+            "Kabar ke HP lewat Discord: tempel link webhook di halaman Jaga AFK, lalu RbxDeck mengirim pesan kalau akun "
+            "gagal masuk lagi, dipakai login di tempat lain, internet lama putus, atau RbxDeck tertutup. Bisa juga "
+            "ringkasan rutin tiap 1, 3 atau 6 jam.",
+            "Jaga AFK kini mengenali Roblox yang macet (Not Responding) lebih dari 2 menit, lalu menutup dan "
+            "memasukkannya lagi otomatis.",
+        ],
+    },
     {
         "version": "1.1.1",
         "date": "2026-12-18",

@@ -12,6 +12,7 @@ backup*/
 *.log
 macros/
 rbxdeck_hemat.json
+rbxdeck_notif.json
 .rbxdeck_bisu
 
 # File otomatis

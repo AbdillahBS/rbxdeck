@@ -35,7 +35,9 @@ mengatur semua jendelanya, menghemat beban laptop, dan menjaganya tetap di dalam
   ganti judul jendela, Smart Peek.
 - **Mode Hemat**: batas FPS, grafik rendah, batas CPU per akun, bersihkan RAM, bisukan suara
   (Akun Utama tetap bersuara), mode dingin.
-- **Jaga AFK**: anti-kick idle, masuk ulang otomatis saat terputus atau gagal masuk server, restart berkala.
+- **Jaga AFK**: anti-kick idle, masuk ulang otomatis saat terputus, gagal masuk server atau Roblox macet,
+  restart berkala.
+- **Kabar ke HP**: pesan ke Discord kalau ada akun yang perlu dicek, plus ringkasan rutin.
 - **Otomasi**: auto klik, gerak barengan, sentil berkala (akun lain digilir tiap sekian detik),
   rekam dan putar macro.
 - **Pemberitahuan pembaruan**: aplikasi memberi tahu kalau ada versi baru beserta daftar perubahannya.
@@ -78,9 +80,27 @@ Saat Jaga AFK menyala, RbxDeck membaca log Roblox setiap akun (`%LOCALAPPDATA%\R
 | Gagal berulang | Jeda makin panjang: 35 → 70 → 140 → 280 detik (paling lama 5 menit) |
 | Akun dibuka di perangkat lain (kode 273) | Tidak dimasukkan ulang, supaya tidak saling tendang |
 | Jendela Roblox tertutup | Dibuka lagi ke game yang sama |
+| Roblox macet ("Not Responding") lebih dari 2 menit | Ditutup lalu dimasukkan lagi |
+| Layar laptop sudah mati | Anti-Kick tetap jalan; layar hanya menyala sekejap lalu dimatikan lagi |
 
 Akun yang masuk lewat private server tetap dikembalikan ke private server yang sama. Semua kejadian tercatat
 di menu **Riwayat Log**.
+
+### Kabar ke HP lewat Discord
+
+1. Di Discord, buat server sendiri (atau pakai server pribadi), klik kanan sebuah channel, lalu
+   **Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL**.
+2. Di RbxDeck buka **Jaga AFK → 4. Kabari ke HP Lewat Discord**, tempel link-nya, lalu klik **Kirim Tes**.
+   Kalau pesan tes masuk, kabar ke HP langsung menyala.
+3. Pasang aplikasi Discord di HP dan nyalakan notifikasi channel tersebut.
+
+Yang dikirim: akun gagal dimasukkan ulang, akun berhenti dijaga (batas masuk ulang, kode 273/267/268),
+internet putus lebih dari 2 menit, jadwal berhenti tercapai, dan RbxDeck ditutup saat masih menjaga akun.
+Opsional: setiap akun putus & masuk lagi, dan ringkasan tiap 1/3/6 jam. Kejadian yang berdekatan digabung
+jadi satu pesan, dan pesan yang tertunda karena internet putus dikirim setelah koneksi kembali.
+
+Link webhook disimpan di `rbxdeck_notif.json` di samping aplikasi. Siapa pun yang punya link itu bisa
+mengirim pesan ke channel kamu, jadi jangan dibagikan. Kalau bocor, hapus webhook-nya di Discord dan buat baru.
 
 <a id="tombol-pintas"></a>
 ## Tombol pintas, auto klik dan macro
@@ -180,21 +200,22 @@ rbxdeck/
 | `window_manager.py` | Judul, ukuran, susunan jendela, Smart Peek |
 | `input_automation.py` | Auto klik, gerak barengan, macro |
 | `overlay_notice.py` | Tulisan kecil di atas layar saat merekam / memutar macro (tidak mencuri fokus game) |
-| `afk_watchdog.py` | Jaga AFK: anti-kick, deteksi putus dari log Roblox, masuk ulang, pindah server, restart berkala |
+| `afk_watchdog.py` | Jaga AFK: anti-kick, deteksi putus dari log Roblox & Roblox macet, masuk ulang, pindah server, restart berkala |
+| `notifier.py` | Kabar ke HP lewat webhook Discord (digabung, disimpan saat offline, ringkasan rutin) |
 | `optimizer.py` | Mode Hemat: FPS, CPU, RAM, pendingin, VGA |
 | `audio_sessions.py` | Bisukan Roblox lewat Volume Mixer Windows |
 | `web_login.py` | Jendela login resmi Roblox |
 
 Data pribadi yang dibuat saat aplikasi dipakai (`accounts.json`, `macros/`, `rbxdeck_hemat.json`,
-`romanager.log`) tidak ada di repo ini dan sudah masuk `.gitignore`.
+`rbxdeck_notif.json`, `romanager.log`) tidak ada di repo ini dan sudah masuk `.gitignore`.
 
 ## Keamanan data
 
 - Cookie disimpan di `accounts.json`, dienkripsi dengan Windows DPAPI: hanya bisa dibuka oleh akun
   Windows yang sama. **Jangan pernah membagikan atau meng-commit file ini.**
 - Cookie `.ROBLOSECURITY` setara dengan password. Kalau bocor, segera keluar dari semua sesi akun tersebut.
-- RbxDeck hanya berhubungan dengan server Roblox dan file info versi di rbxdeck.vercel.app.
-  Tidak ada data akun yang dikirim ke tempat lain.
+- RbxDeck hanya berhubungan dengan server Roblox, file info versi di rbxdeck.vercel.app, dan webhook
+  Discord milikmu sendiri kalau Kabar ke HP dinyalakan. Cookie dan password tidak pernah dikirim ke mana pun.
 - Admin RbxDeck tidak pernah meminta cookie atau password. Jangan berikan ke siapa pun.
 
 ### Yang diubah aplikasi di PC kamu

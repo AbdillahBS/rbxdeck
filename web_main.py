@@ -41,6 +41,7 @@ from afk_watchdog import AfkWatchdog
 from app_version import DOWNLOAD_PAGE_URL, UPDATE_INFO_URL, VERSION as APP_VERSION, is_newer
 from core_launcher import AccountStore, MultiInstanceManager, RobloxLauncher
 from input_automation import KEY_MAP, InputAutomationManager
+from notifier import DiscordNotifier
 from optimizer import SystemOptimizer
 from window_manager import RobloxWindowManager
 
@@ -254,6 +255,8 @@ class WebApi:
         self._cool_cache = (0.0, None)
         self._mutex = self._launcher = self._win = self._opt = self._wd = self._inp = None
         self._update = None                      # info versi baru dari website (kalau ada)
+        self._notifier = None
+        self._summary_base = None
         self._update_notified = ""
 
     # ------------------------------------------------------------------
@@ -280,6 +283,11 @@ class WebApi:
         self._inp.on_event = self._on_input_event
         self._inp.start_hotkeys()
         self._wd.on_log_callback = self._append_watchdog_log
+        self._notifier = DiscordNotifier(user_agent=f"RbxDeck/{APP_VERSION}")
+        self._notifier.summary_provider = self._afk_summary
+        self._wd.on_notify = self._notifier.notify
+        if self._notifier.enabled:
+            self._notifier.start()
         self._wd.start()
         self._opt.apply_cleanup_prefs()   # Bersihkan RAM & Hapus Sampah otomatis (diingat antar sesi)
         self._start_join_checker()
@@ -301,12 +309,25 @@ class WebApi:
         self._cctv.clear()
         if not self._started:
             return
+        self._notify_closing()
         for fn in (self._inp.stop_hotkeys, self._wd.stop, self._opt.restore_all_on_exit,
                    self._win.stop_hotkey_listener, self._mutex.disable):
             try:
                 fn()
             except Exception:
                 pass
+
+    def _notify_closing(self):
+        """Kabari HP kalau RbxDeck ditutup saat Jaga AFK masih menjaga akun."""
+        n, wd = self._notifier, self._wd
+        if not (n and n.enabled and (wd.anti_kick_enabled or wd.auto_rejoin_enabled)):
+            return
+        if not self._launcher.account_targets:
+            return
+        t = threading.Thread(target=n.send_now, args=("⏹️ RbxDeck ditutup. Akun tidak dijaga lagi sampai RbxDeck dibuka.",),
+                             daemon=True)
+        t.start()
+        t.join(4)   # jangan menahan penutupan aplikasi lama-lama
 
     def quit_app(self) -> bool:
         def later():
@@ -1551,6 +1572,7 @@ class WebApi:
             "antikick_count": wd.anti_kick_count,
             "antikick_last": kicks[-1]["time"] if kicks else "",
             "rolling_count": wd.rolling_restart_count,
+            "hang_count": wd.hang_events,
             "log": entries,
         }
 
@@ -1585,6 +1607,46 @@ class WebApi:
 
     def test_antikick(self) -> int:
         return int(self._wd.perform_anti_kick_now() or 0)
+
+    # ---------- Kabar ke HP (Discord) ----------
+    def _afk_summary(self):
+        wd = self._wd
+        if not (wd.anti_kick_enabled or wd.auto_rejoin_enabled):
+            return None
+        targets = list(self._launcher.account_targets.keys())
+        if not targets:
+            return None
+        running = sum(1 for uid in targets if self._launcher.is_account_running(uid))
+        cur = (wd.disconnect_events, wd.rejoin_count, wd.hang_events)
+        base = self._summary_base or (0, 0, 0)
+        self._summary_base = cur
+        dc, rj, hang = (c - b for c, b in zip(cur, base))
+        icon = "📊" if running == len(targets) else "⚠️"
+        text = f"{icon} Ringkasan Jaga AFK: {running}/{len(targets)} akun jalan · {dc}x putus · {rj}x masuk lagi"
+        if hang:
+            text += f" · {hang}x Roblox macet"
+        return text + f" (sejak ringkasan sebelumnya, tiap {self._notifier.summary_hours} jam)"
+
+    def get_notif(self) -> dict:
+        return self._notifier.state() if self._notifier else {"enabled": False, "url": ""}
+
+    def set_notif(self, opts: dict) -> dict:
+        if not self._notifier:
+            return {"ok": False, "msg": "RbxDeck belum siap."}
+        ok, msg = self._notifier.configure(opts or {})
+        if ok and opts and opts.get("enabled") is True:
+            self._summary_base = (self._wd.disconnect_events, self._wd.rejoin_count, self._wd.hang_events)
+        return {"ok": ok, "msg": msg, **self._notifier.state()}
+
+    def test_notif(self, url: str = "") -> dict:
+        if not self._notifier:
+            return {"ok": False, "msg": "RbxDeck belum siap."}
+        if url and url.strip() != self._notifier.url:
+            ok, msg = self._notifier.configure({"url": url})
+            if not ok:
+                return {"ok": False, "msg": msg, **self._notifier.state()}
+        ok, msg = self._notifier.send_test()
+        return {"ok": ok, "msg": msg, **self._notifier.state()}
 
     # ------------------------------------------------------------------
     # FAVORIT

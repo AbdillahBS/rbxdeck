@@ -410,7 +410,7 @@
           <div class="card">
             <div class="card-head small"><h3>1. Masuk Lagi Otomatis Kalau Terputus</h3></div>
             <div class="card-body ult-rows">
-              <div class="urow"><div class="grow"><b>Otomatis masuk lagi kalau keluar / DC</b><span>Kenali semua gangguan koneksi Roblox.</span></div>
+              <div class="urow"><div class="grow"><b>Otomatis masuk lagi kalau keluar / DC</b><span>Kenali semua gangguan koneksi Roblox, termasuk Roblox yang macet (Not Responding) lebih dari 2 menit.</span></div>
                 <label class="sw"><input type="checkbox" data-afk="auto_rejoin"><i></i></label></div>
               <div class="urow"><div class="grow"><b>Pindah ke server baru kalau server mati / penuh</b><span>Otomatis cari server aktif lain tanpa perlu atur manual.</span></div>
                 <label class="sw"><input type="checkbox" data-afk="fallback"><i></i></label></div>
@@ -443,6 +443,26 @@
               <div class="urow"><div class="grow"><b>Berhenti otomatis sesuai jadwal</b><span id="stopNote"></span></div>
                 <select class="input sm" id="stopHours"><option value="0">MATI</option><option value="2">2 Jam</option><option value="4">4 Jam</option><option value="6">6 Jam</option><option value="8">8 Jam</option><option value="12">12 Jam</option></select>
                 <button class="btn sm" id="btnStopApply">Terapkan</button></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head small"><h3>4. Kabari ke HP Lewat Discord</h3></div>
+            <div class="card-body ult-rows">
+              <div class="urow nt-url"><div class="grow"><b>Link webhook Discord</b>
+                  <span>Di Discord: buat server sendiri, klik kanan channel &gt; Edit Channel &gt; Integrations &gt; Webhooks &gt; New Webhook &gt; Copy Webhook URL, lalu tempel di sini.</span>
+                  <div class="row nt-row">
+                    <input class="input grow mono" id="ntUrl" type="password" placeholder="https://discord.com/api/webhooks/..." spellcheck="false" autocomplete="off">
+                    <button class="btn sm" id="btnNtShow" title="Tampilkan / sembunyikan link">Lihat</button>
+                    <button class="btn sm white" id="btnNtTest">Kirim Tes</button>
+                  </div></div></div>
+              <div class="urow"><div class="grow"><b>Kirim kabar ke HP</b><span>Akun gagal masuk lagi, dipakai login di tempat lain, internet lama putus, atau RbxDeck tertutup.</span></div>
+                <label class="sw"><input type="checkbox" data-nt="enabled"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Kabari juga setiap akun putus &amp; masuk lagi</b><span>Lebih ramai. Kejadian yang berdekatan tetap digabung jadi satu pesan.</span></div>
+                <label class="sw"><input type="checkbox" data-nt="each_dc"><i></i></label></div>
+              <div class="urow"><div class="grow"><b>Ringkasan rutin</b><span>Berapa akun yang jalan, berapa kali putus &amp; masuk lagi.</span></div>
+                <select class="input sm" data-nt="summary_hours"><option value="0">MATI</option><option value="1">Tiap 1 Jam</option><option value="3">Tiap 3 Jam</option><option value="6">Tiap 6 Jam</option></select></div>
+              <div class="nt-status" id="ntStatus"></div>
             </div>
           </div>
 

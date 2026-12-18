@@ -524,6 +524,11 @@ select.input option { background: var(--card); }
 .urow b { display: block; font: 600 12px var(--f-ui); }
 .urow span { display: block; font-size: 11px; color: var(--dim); }
 .urow em { font-style: normal; color: var(--accent-hi); }
+.nt-row { display: flex; gap: 6px; margin-top: 8px; }
+.nt-row .input { height: 30px; min-width: 0; }
+.nt-status { font-size: 11px; color: var(--dim); padding: 2px 4px; }
+.nt-status.on { color: var(--accent-hi); }
+.nt-status.err { color: #fb7185; }
 .sw { position: relative; width: 38px; height: 20px; flex-shrink: 0; margin-left: 6px; cursor: pointer; }
 .sw input { display: none; }
 .sw i { position: absolute; inset: 0; border-radius: 20px; background: #263042; transition: background .2s; }
